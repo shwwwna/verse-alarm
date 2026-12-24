@@ -77,7 +77,7 @@ Checked against Google's documentation on 2026-12-24.
 
 ### Traps
 - **Ringtones before unlock.** The user's chosen ringtone may be unreadable until the first unlock. Bundle one sound in `res/raw` as a fallback, and record its license in the README.
-- **Battery savers.** Xiaomi, Oppo, Vivo and Samsung can stop background apps. Setup needs a step for unrestricted battery and Autostart. Unscroll's README has tested wording.
+- **Battery savers.** Xiaomi, Oppo, Vivo and Samsung can stop background apps. Setup needs a step for unrestricted battery and Autostart. Giantless's README has tested wording.
 - **Force stop.** Assume no alarm rings after the user force-stops the app until it's opened again. Say so in the app's help.
 - **Daylight saving.** The Philippines doesn't have it, but travelers do. Test a skipped hour and a repeated hour.
 
@@ -104,7 +104,7 @@ Keep "when does this alarm ring next" and the puzzle rules free of Android code,
 Not decided. Constraints: usable with sleepy eyes, so large type, few choices and word tiles at least 56dp tall. The ring screen is dark, to avoid a flash of white at 6am. Avoid the default Material purple look.
 
 ## Build and test
-Same toolchain as [Unscroll](https://github.com/shwwwna/giantless): Android Gradle Plugin 8.13.2, Gradle 8.14.3, Kotlin 2.2.21, Android SDK 36, JDK 17 or newer.
+Same toolchain as [Giantless](https://github.com/shwwwna/giantless), the owner's screen-time app (its code and README still say "Unscroll"): Android Gradle Plugin 8.13.2, Gradle 8.14.3, Kotlin 2.2.21, Android SDK 36, JDK 17 or newer.
 
 ```bash
 scripts/setup-android-sdk.sh          # Linux or a cloud session, once
@@ -117,7 +117,7 @@ scripts/setup-android-sdk.sh          # Linux or a cloud session, once
 - **No emulator** in Claude's cloud sessions (no hardware virtualization, checked 2026-12-24). Anything that needs a device has to be tried on the owner's phone. List what wasn't tested, every time.
 
 ## Releasing
-- Copy Unscroll's setup: `keystore.properties` (never committed), `.github/workflows/release.yml`, and a version tag that publishes the APK.
+- Copy Giantless's setup: `keystore.properties` (never committed), `.github/workflows/release.yml`, and a version tag that publishes the APK.
 - Create the signing key once and back it up. Losing it means users must uninstall to update.
 - **Sideloading rules are changing.** Google's developer verification started on 2026-09-30 in Brazil, Indonesia, Singapore and Thailand, and Google says it will expand to all apps on certified Android devices worldwide in 2027. A free limited account covers up to 50 devices without a government ID. Check the current state before sharing a download link. [Details](https://developer.android.com/developer-verification)
 
