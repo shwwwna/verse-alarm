@@ -2,7 +2,7 @@
 
 Last updated 2026-12-24.
 
-**Start here:** nothing is built yet beyond a starter app that compiles. Read this file, then build milestone 1 only and give the owner an APK to sleep-test before starting milestone 2.
+**Start here:** milestone 1 is built but has never run on a phone. Get the owner's sleep-test results (see Status) before starting milestone 2.
 
 ## What it is
 An Android alarm clock that stops ringing when you fill in the missing words of a Bible verse. The verse gets harder as you learn it.
@@ -19,6 +19,9 @@ Sister project: [Verses](https://github.com/shwwwna/verses), the owner's web app
 | No ESV | Verses fetches ESV from an API with a key and a 500-verse storage cap. An alarm has to work offline | Claude, not yet reviewed |
 | Application ID | `com.bysnstudio.versealarm`. It can't change after the first release without users reinstalling | Claude, not yet reviewed |
 | Puzzle | Tap words from a word bank, no typing | Claude, not yet reviewed |
+| Alarm sound | The phone's default alarm sound, bundled chime as fallback. No ringtone picker yet | Claude, not yet reviewed |
+| Volume | Set per alarm. The phone's alarm volume is raised while ringing and put back after | Claude, not yet reviewed |
+| Two alarms at once | The newer one replaces the older, including its pending snooze | Claude, not yet reviewed |
 
 ## How it should work
 
@@ -113,7 +116,7 @@ scripts/setup-android-sdk.sh          # Linux or a cloud session, once
 ```
 
 - **Library versions are pinned on purpose.** The newest Compose needs SDK 37 and Android Gradle Plugin 9.1 or later. Upgrade them together or not at all.
-- **Cloud sessions:** Maven Central sometimes throttles shared addresses, and Gradle reports "Could not find ..." for libraries that exist. Point Gradle at Google's mirror, `https://maven-central.storage-download.googleapis.com/maven2/`, in `~/.gradle/init.d/`. Don't commit that.
+- **Cloud sessions:** Maven Central sometimes throttles shared addresses, and Gradle reports "Could not find ..." for libraries that exist. Point Gradle at Google's mirror, `https://maven-central.storage-download.googleapis.com/maven2/`, in `~/.gradle/init.d/`. Don't commit that. The mirror has to replace Maven Central in the repository list (clear and re-add in `settingsEvaluated`); adding it after does not help.
 - **No emulator** in Claude's cloud sessions (no hardware virtualization, checked 2026-12-24). Anything that needs a device has to be tried on the owner's phone. List what wasn't tested, every time.
 
 ## Releasing
@@ -122,7 +125,19 @@ scripts/setup-android-sdk.sh          # Linux or a cloud session, once
 - **Sideloading rules are changing.** Google's developer verification started on 2026-09-30 in Brazil, Indonesia, Singapore and Thailand, and Google says it will expand to all apps on certified Android devices worldwide in 2027. A free limited account covers up to 50 devices without a government ID. Check the current state before sharing a download link. [Details](https://developer.android.com/developer-verification)
 
 ## Status
-- 2026-12-24: repo set up. The starter app builds and its one test passes. No feature work done. Nothing has been run on a phone.
+- 2026-12-24: repo set up.
+- 2026-12-24: milestone 1 built (0.1.0, debug APK). Unit and Robolectric tests pass and lint reports no errors. Nothing has been run on a phone.
+- The debug signing key was made in a cloud session and sent to the owner as `debug.keystore`. Put it at `~/.android/debug.keystore` before building, or the new APK won't install over the old one.
+
+### Sleep test (owner, on the phone)
+- [ ] Rings with the screen off, over the lock screen
+- [ ] Rings in Do Not Disturb with alarms allowed
+- [ ] Rings after a reboot, before unlocking
+- [ ] Still set, and rings, after installing the APK again over itself
+- [ ] Rings after an hour lying still
+- [ ] Unlocked and in use: pop-up notification appears and opens the ring screen
+- [ ] During a call: vibrates only
+- [ ] 7 mornings alongside the normal alarm, none missed
 
 ## Waiting on the owner
 None of these block milestone 1.

@@ -1,4 +1,32 @@
 <resources>
     <string name="app_name">Verse Alarm</string>
-    <string name="placeholder">Nothing here yet. See HANDOFF.md.</string>
+    <string name="add_alarm">Add alarm</string>
+    <string name="no_alarms">No alarms yet.</string>
+    <string name="alarm_switch">Alarm at %1$s</string>
+    <string name="once">Once</string>
+    <string name="every_day">Every day</string>
+    <string name="next_ring">Next: %1$s %2$s</string>
+    <string name="repeat">Repeat on (none means once)</string>
+    <string name="volume">Volume</string>
+    <string name="save">Save</string>
+    <string name="cancel">Cancel</string>
+    <string name="delete">Delete alarm</string>
+    <string name="snooze">Snooze 5 minutes</string>
+    <plurals name="snoozes_left">
+        <item quantity="one">%d snooze left</item>
+        <item quantity="other">%d snoozes left</item>
+    </plurals>
+    <string name="stop">Stop</string>
+    <string name="stop_alarm">Stop this alarm</string>
+    <string name="snoozed_until">Snoozed until %1$s</string>
+    <string name="channel_ringing">Ringing alarm</string>
+    <string name="channel_missed">Missed alarms</string>
+    <string name="tap_to_open">Alarm ringing. Tap to open.</string>
+    <string name="missed_alarm">Missed alarm</string>
+    <string name="missed_alarm_text">An alarm was not answered or could not ring.</string>
+    <string name="allow">Allow</string>
+    <string name="fix_notifications">Allow notifications, or the alarm screen cannot appear.</string>
+    <string name="fix_exact">Allow alarms and reminders, or alarms can ring late.</string>
+    <string name="fix_full_screen">Allow full screen alerts, so the alarm shows over the lock screen.</string>
+    <string name="fix_battery">Set Battery to Unrestricted (and turn on Autostart if your phone has it), or the phone may stop the alarm. Ignore this once done if your phone still shows it.</string>
 </resources>
