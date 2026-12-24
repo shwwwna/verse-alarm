@@ -23,12 +23,15 @@ import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.core.content.IntentCompat
@@ -39,6 +42,7 @@ import com.bysnstudio.versealarm.alarm.RingActivity
 import com.bysnstudio.versealarm.data.Check
 import com.bysnstudio.versealarm.data.PhoneCheck
 import com.bysnstudio.versealarm.data.Sounds
+import com.bysnstudio.versealarm.data.Verse
 import com.bysnstudio.versealarm.ui.AlarmListActions
 import com.bysnstudio.versealarm.ui.AlarmListScreen
 import com.bysnstudio.versealarm.ui.AppIcon
@@ -46,7 +50,10 @@ import com.bysnstudio.versealarm.ui.EditActions
 import com.bysnstudio.versealarm.ui.EditAlarmScreen
 import com.bysnstudio.versealarm.ui.SetupActions
 import com.bysnstudio.versealarm.ui.SetupScreen
+import com.bysnstudio.versealarm.ui.PracticeScreen
 import com.bysnstudio.versealarm.ui.VerseAlarmTheme
+import com.bysnstudio.versealarm.ui.VerseScreen
+import com.bysnstudio.versealarm.ui.VersesScreen
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -56,6 +63,7 @@ import java.time.ZonedDateTime
 
 private enum class Tab(val label: String, val icon: Int) {
     ALARMS("Alarms", R.drawable.ic_alarm),
+    VERSES("Verses", R.drawable.ic_book),
     PHONE("Phone check", R.drawable.ic_phone),
 }
 
@@ -96,6 +104,7 @@ class MainActivity : ComponentActivity() {
     private fun Main() {
         var tab by rememberSaveable { mutableStateOf(Tab.ALARMS) }
         var editing by rememberSaveable { mutableStateOf(NOTHING) }
+        var fullScreen by remember { mutableStateOf(false) }
         var now by remember { mutableStateOf(ZonedDateTime.now()) }
         LaunchedEffect(Unit) { while (true) { delay(1_000); now = ZonedDateTime.now() } }
 
@@ -119,6 +128,7 @@ class MainActivity : ComponentActivity() {
                             openSetup = { tab = Tab.PHONE },
                         ),
                     )
+                    tab == Tab.VERSES -> Verses(back = { tab = Tab.ALARMS }, onFullScreen = { fullScreen = it })
                     else -> {
                         BackHandler { tab = Tab.ALARMS }
                         SetupScreen(
@@ -132,11 +142,38 @@ class MainActivity : ComponentActivity() {
                     }
                 }
             }
-            if (editing == NOTHING) NavigationBar {
+            if (editing == NOTHING && !fullScreen) NavigationBar {
                 for (t in Tab.entries) NavigationBarItem(
                     tab == t, { tab = t }, icon = { AppIcon(t.icon, null) }, label = { Text(t.label) },
                 )
             }
+        }
+    }
+
+    @Composable
+    private fun Verses(back: () -> Unit, onFullScreen: (Boolean) -> Unit) {
+        val verses by produceState(emptyList<Verse>()) { value = withContext(Dispatchers.IO) { app.verses } }
+        var open by rememberSaveable { mutableStateOf<String?>(null) }
+        var practising by rememberSaveable { mutableStateOf(false) }
+        LaunchedEffect(open) { onFullScreen(open != null) }
+        DisposableEffect(Unit) { onDispose { onFullScreen(false) } }
+        BackHandler { if (practising) practising = false else if (open != null) open = null else back() }
+        if (verses.isEmpty()) return
+
+        val store = app.progress
+        val current = store.current(verses)
+        val verse = verses.find { it.ref == open }
+        val list = rememberSaveableStateHolder()
+        when {
+            // Keeps the search and scroll position while a verse is open.
+            verse == null -> list.SaveableStateProvider("list") {
+                VersesScreen(verses, current, store.progress, store.translation, store::use) { open = it.ref }
+            }
+            practising -> PracticeScreen(verse, store.translation, store.of(verse.ref).level, verses) { practising = false }
+            else -> VerseScreen(
+                verse, store.translation, store.of(verse.ref), isCurrent = verse == current,
+                onLearn = { store.choose(verse.ref) }, onPractice = { practising = true }, onBack = { open = null },
+            )
         }
     }
 

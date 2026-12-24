@@ -92,6 +92,10 @@ fun EditAlarmScreen(alarm: Alarm, isNew: Boolean, now: ZonedDateTime, actions: E
                 if (!draft.repeats) Quiet("No days picked, so it rings once.")
             }
 
+            SwitchRow(
+                "Fill in a verse to stop it", if (draft.verse) null else "Off, so it has a plain Stop button.", draft.verse,
+            ) { draft = draft.copy(verse = it) }
+
             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 SectionTitle("Sound")
                 Text(draft.soundName ?: "Bell", style = MaterialTheme.typography.bodyLarge)

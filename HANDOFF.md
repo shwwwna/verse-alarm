@@ -2,7 +2,7 @@
 
 Last updated 2026-12-24.
 
-**Start here:** nothing is built yet beyond a starter app that compiles. Read this file, then build milestone 1 only and give the owner an APK to sleep-test before starting milestone 2.
+**Start here:** milestones 1 to 3 are built, and most of 4. **Nothing has run on a phone.** The next step is the owner's sleep test (see milestone 1), not more features. If alarms get missed on their phone and that can't be fixed, stop the project.
 
 ## What it is
 An Android alarm clock that stops ringing when you fill in the missing words of a Bible verse. The verse gets harder as you learn it.
@@ -19,6 +19,11 @@ Sister project: [Verses](https://github.com/shwwwna/verses), the owner's web app
 | No ESV | Verses fetches ESV from an API with a key and a 500-verse storage cap. An alarm has to work offline | Claude, not yet reviewed |
 | Application ID | `com.bysnstudio.versealarm`. It can't change after the first release without users reinstalling | Claude, not yet reviewed |
 | Puzzle | Tap words from a word bank, no typing | Claude, not yet reviewed |
+| Building past milestone 1 before the sleep test | The owner asked to "go as far as you can". Milestone 1 is its own commit, and any alarm can use a plain Stop button | Claude's reading, 2026-12-24 |
+| Look | Colours and typeface from Verses | Claude, not yet reviewed |
+| Order of blanks | Filled in reading order, one highlighted at a time | Claude, not yet reviewed |
+| Two alarms in a morning | Only the first finished verse of a day changes the level | Claude, not yet reviewed |
+| Volume keys while ringing | Turn it down for 20 seconds, like a tap. They can't mute it | Claude, not yet reviewed |
 
 ## How it should work
 
@@ -90,18 +95,26 @@ Clone `https://github.com/shwwwna/verses` (public).
 
 Write a small script that builds `app/src/main/assets/verses.json` from those files. Don't ship the whole Bible in version 1.
 
-### Suggested layout
+### Layout
 ```
 app/src/main/kotlin/com/bysnstudio/versealarm/
-  alarm/    Scheduler, receivers, RingService, RingActivity
-  puzzle/   Tokens, blanks, word bank, levels (pure Kotlin, unit tested)
-  data/     Alarms and progress in device-protected storage, verse loading
-  ui/       Alarm list, editor, ring screen, verses, setup
+  alarm/    Alarm.kt decides when to ring (pure). Scheduler asks Android. Ringer runs one ring: sound, volume, limits
+  puzzle/   Words, blanks, word bank, levels (pure)
+  data/     Alarms and progress in device-protected storage, verses, copied sounds, phone checks
+  ui/       Screens, which take plain data and callbacks so tests can render them
 ```
+How a ring survives trouble:
+- **Order in `Ringer.start`:** sound, then vibration, then everything else. The verse loads on another thread, and after 5 seconds or any error it becomes a plain Stop button.
+- **Crash while ringing:** it rings again within seconds, with a plain Stop button.
+- **Process killed:** a backup alarm, always about a minute ahead, brings the ring back.
+- **Phone off or restarting at the time:** rings late if under 15 minutes, otherwise a "missed alarm" notification.
+- **Phone's alarm volume:** set to the alarm's level while ringing, then put back.
+- **Chosen sounds:** copied into the app when picked, so they play before the first unlock.
+
 Keep "when does this alarm ring next" and the puzzle rules free of Android code, so they can be tested without a phone.
 
 ### Design
-Not decided. Constraints: usable with sleepy eyes, so large type, few choices and word tiles at least 56dp tall. The ring screen is dark, to avoid a flash of white at 6am. Avoid the default Material purple look.
+Colours and Atkinson Hyperlegible come from Verses; see `ui/Theme.kt`. Constraints: usable with sleepy eyes, so large type, few choices and word tiles at least 56dp tall. The ring screen is dark, to avoid a flash of white at 6am. Avoid the default Material purple look.
 
 ## Build and test
 Same toolchain as [Giantless](https://github.com/shwwwna/giantless), the owner's screen-time app (its code and README still say "Unscroll"): Android Gradle Plugin 8.13.2, Gradle 8.14.3, Kotlin 2.2.21, Android SDK 36, JDK 17 or newer.
@@ -122,10 +135,21 @@ scripts/setup-android-sdk.sh          # Linux or a cloud session, once
 - **Sideloading rules are changing.** Google's developer verification started on 2026-09-30 in Brazil, Indonesia, Singapore and Thailand, and Google says it will expand to all apps on certified Android devices worldwide in 2027. A free limited account covers up to 50 devices without a government ID. Check the current state before sharing a download link. [Details](https://developer.android.com/developer-verification)
 
 ## Status
-- 2026-12-24: repo set up. The starter app builds and its one test passes. No feature work done. Nothing has been run on a phone.
+- 2026-12-24: milestones 1 to 3 built. From milestone 4: icon, phone check screen, empty and error states, release workflow. 75 tests pass, on Robolectric, which imitates Android.
+
+**Not tested, needs a phone:**
+- Ringing with the screen off, in Do Not Disturb, after a reboot before unlocking, after an app update, and after an hour lying still.
+- How it sounds and vibrates, and the drop to vibration only during a call.
+- The puzzle opening over the lock screen, and the pop-up when the phone is in use.
+- TalkBack. Labels and the confirm step are tested, but nobody has listened to it.
+- Finishing level 1 one-handed in under a minute.
+- The phone's own sound picker, and the settings pages that Phone check opens.
+- The release workflow. It needs the signing key first.
+
+**Left in milestone 4:** the phone tests above, the signing key, the first tagged release.
 
 ## Waiting on the owner
-None of these block milestone 1.
+0. The sleep test: 7 mornings alongside your normal alarm.
 1. Phone brand and Android version. This decides the battery setup steps.
 2. Is the word bank right, or would you rather type first letters, as in Verses?
 3. Default translation: KJV, as in Verses?

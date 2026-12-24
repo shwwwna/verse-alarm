@@ -9,6 +9,7 @@ import com.bysnstudio.versealarm.App
 import com.bysnstudio.versealarm.data.AlarmStore
 import com.bysnstudio.versealarm.data.RingRecord
 import com.bysnstudio.versealarm.data.earlyStorage
+import com.bysnstudio.versealarm.puzzle.fold
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -215,6 +216,80 @@ class RingingTest {
         assertFalse(app.alarms.find(2)!!.on)
         app.ringer.stop()
         assertFalse(app.ringer.active)
+    }
+
+    private fun solving(): Stage.Solving {
+        val end = System.nanoTime() + 5_000_000_000
+        while (app.ringer.session!!.stage == Stage.Loading && System.nanoTime() < end) {
+            Thread.sleep(5)
+            shadowOf(Looper.getMainLooper()).idle()
+        }
+        return app.ringer.session!!.stage as Stage.Solving
+    }
+
+    private fun tapRight() {
+        val g = solving().game
+        val want = fold(g.puzzle.tokens[g.current!!].text)
+        app.ringer.tap(g.puzzle.tiles.indices.first { it !in g.used && fold(g.puzzle.tiles[it]) == want })
+    }
+
+    @Test fun finishingTheVerseStopsItAndCountsAsAMorning() {
+        addAlarm()
+        fire()
+        assertTrue("Rings before the verse is there", app.ringer.active)
+        val ref = solving().ref
+        repeat(2) { tapRight() }
+        assertTrue(app.ringer.active)
+        tapRight()
+        assertFalse(app.ringer.active)
+        assertNull(app.alarms.ring)
+        val end = app.ringer.session!!.stage as Stage.Finished
+        assertEquals(ref, end.ref)
+        assertEquals(1, end.progress!!.clean)
+        assertEquals(1, app.progress.of(ref).mornings)
+        app.ringer.stop()
+        assertNull(app.ringer.session)
+    }
+
+    @Test fun helpComesAfterFiveWrongTapsOrTwoMinutes() {
+        addAlarm()
+        fire()
+        val g = solving().game
+        val wrong = g.puzzle.tiles.indices.first { fold(g.puzzle.tiles[it]) != fold(g.puzzle.tokens[g.current!!].text) }
+        repeat(4) { app.ringer.tap(wrong) }
+        assertFalse(app.ringer.session!!.helpReady)
+        app.ringer.tap(wrong)
+        assertTrue(app.ringer.session!!.helpReady)
+        app.ringer.stop()
+
+        fire()
+        solving()
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(110))
+        assertFalse(app.ringer.session!!.helpReady)
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(12))
+        assertTrue(app.ringer.session!!.helpReady)
+        app.ringer.help()
+        assertTrue(solving().game.helped)
+    }
+
+    @Test fun stoppingWithoutFinishingChangesNoProgress() {
+        addAlarm()
+        fire()
+        solving()
+        tapRight()
+        app.ringer.stop()
+        assertTrue(app.progress.progress.isEmpty())
+    }
+
+    @Test fun plainAlarmsAndCrashedRingsSkipThePuzzle() {
+        addAlarm { copy(verse = false) }
+        fire()
+        assertEquals(Stage.Plain, app.ringer.session!!.stage)
+        app.ringer.stop()
+        addAlarm()
+        app.alarms.ring = RingRecord(1, System.currentTimeMillis(), plain = true)
+        fire(AlarmReceiver.RESUME, -1)
+        assertEquals(Stage.Plain, app.ringer.session!!.stage)
     }
 
     @Test fun aSwitchedOffAlarmStaysQuiet() {

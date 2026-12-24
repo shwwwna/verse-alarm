@@ -1,5 +1,6 @@
 package com.bysnstudio.versealarm.alarm
 
+import android.annotation.SuppressLint
 import android.content.Context
 import android.content.Intent
 import android.media.AudioManager
@@ -39,13 +40,13 @@ class RingActivity : ComponentActivity() {
             val session = ringer.session
             // Over, from here or from the notification.
             LaunchedEffect(session == null) { if (session == null) finishAndRemoveTask() }
-            LaunchedEffect(session?.stage) { keepScreenOn(ringer.active) }
+            LaunchedEffect(ringer.active, session?.stage is Stage.Finished) { keepScreenOn(ringer.active) }
             var time by remember { mutableStateOf(LocalTime.now()) }
             LaunchedEffect(Unit) { while (true) { time = LocalTime.now(); delay(1_000) } }
             // Too easy to press half asleep. Home still works.
             BackHandler(ringer.active) {}
             VerseAlarmTheme(dark = true) {
-                if (session != null) RingScreen(session, time, RingActions(ringer::stop, ringer::snooze))
+                if (session != null) RingScreen(session, time, RingActions(ringer::stop, ringer::snooze, ringer::tap, ringer::help, ringer::stop))
             }
         }
     }
@@ -56,6 +57,7 @@ class RingActivity : ComponentActivity() {
     }
 
     /** The volume keys turn it down for 20 seconds, like tapping does. Muting it for good would be too easy half asleep. */
+    @SuppressLint("RestrictedApi") // A false alarm: Activity.dispatchKeyEvent is public.
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
         if (event.keyCode != KeyEvent.KEYCODE_VOLUME_DOWN && event.keyCode != KeyEvent.KEYCODE_VOLUME_UP) return super.dispatchKeyEvent(event)
         if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0) app.ringer.hush()

@@ -19,8 +19,15 @@ import androidx.compose.runtime.setValue
 import androidx.core.content.ContextCompat
 import com.bysnstudio.versealarm.App
 import com.bysnstudio.versealarm.data.RingRecord
+import com.bysnstudio.versealarm.puzzle.Game
+import com.bysnstudio.versealarm.puzzle.HELP_AFTER_MISTAKES
+import com.bysnstudio.versealarm.puzzle.HELP_AFTER_MS
+import com.bysnstudio.versealarm.puzzle.Progress
+import com.bysnstudio.versealarm.puzzle.makePuzzle
+import java.time.LocalDate
 import java.time.LocalTime
 import java.time.ZonedDateTime
+import kotlin.concurrent.thread
 import kotlin.math.ceil
 
 /** What the ring screen shows. */
@@ -30,6 +37,8 @@ data class RingSession(
     val startedAt: Long,
     val stage: Stage,
     val canSnooze: Boolean,
+    /** Enough wrong taps, or enough time, to be shown the missing words. */
+    val helpReady: Boolean = false,
 ) {
     val isTest get() = alarm.id == TEST_ID
 }
@@ -37,10 +46,15 @@ data class RingSession(
 sealed interface Stage {
     /** A Stop button and nothing else. */
     data object Plain : Stage
+    data object Loading : Stage
+    data class Solving(val ref: String, val text: String, val game: Game) : Stage
+    /** Quiet again, showing the whole verse. [progress] is null for a test alarm. */
+    data class Finished(val ref: String, val text: String, val progress: Progress?) : Stage
 }
 
 private const val TICK_MS = 1_000L
 private const val WATCHDOG_MS = MINUTE
+private const val PUZZLE_TIMEOUT_MS = 5_000L
 
 /** One ring from start to finish: sound, vibration, volume, snooze, time limit. Main thread only. */
 class Ringer(private val app: App) {
@@ -105,10 +119,54 @@ class Ringer(private val app: App) {
         markStarted(id)
         Notices.cancelSnoozed(app, id)
 
-        session = RingSession(alarmFor(id), started, Stage.Plain, canSnooze(alarmFor(id)))
+        val plain = !alarm.verse || record?.plain == true
+        session = RingSession(alarmFor(id), started, if (plain) Stage.Plain else Stage.Loading, canSnooze(alarmFor(id)))
+        if (!plain) loadPuzzle(started)
         main.postDelayed(tick, TICK_MS)
         // Works when the app is already on screen. Otherwise the notification opens it.
         runCatching { app.startActivity(RingActivity.intent(app)) }
+    }
+
+    /** Any failure, or taking too long, ends in a plain Stop button. */
+    private fun loadPuzzle(ring: Long) {
+        fun show(stage: Stage) {
+            val s = session ?: return
+            if (active && s.startedAt == ring && s.stage == Stage.Loading) session = s.copy(stage = stage)
+        }
+        main.postDelayed({ show(Stage.Plain) }, PUZZLE_TIMEOUT_MS)
+        thread(name = "puzzle") {
+            val stage = runCatching {
+                val verse = app.progress.current(app.verses)
+                val t = app.progress.translation
+                val others = app.verses.filter { it != verse }.map { it.text(t) }
+                Stage.Solving(verse.ref, verse.text(t), Game(makePuzzle(verse.text(t), app.progress.of(verse.ref).level, others)))
+            }.onFailure { Log.e("Ringer", "No puzzle", it) }.getOrDefault(Stage.Plain)
+            main.post { show(stage) }
+        }
+    }
+
+    fun tap(tile: Int) {
+        val s = session ?: return
+        val solving = s.stage as? Stage.Solving ?: return
+        hush()
+        val game = solving.game.tap(tile)
+        if (!game.done) {
+            session = s.copy(stage = solving.copy(game = game), helpReady = s.helpReady || game.mistakes >= HELP_AFTER_MISTAKES)
+            return
+        }
+        silence()
+        // Quiet comes first. Failing to save progress must not keep it ringing.
+        val progress = if (s.isTest) null else runCatching {
+            app.progress.finished(solving.ref, game.mistakes, game.helped, LocalDate.now())
+        }.onFailure { Log.e("Ringer", "Progress not saved", it) }.getOrNull()
+        session = s.copy(stage = Stage.Finished(solving.ref, solving.text, progress))
+    }
+
+    fun help() {
+        val s = session ?: return
+        val solving = s.stage as? Stage.Solving ?: return
+        hush()
+        session = s.copy(stage = solving.copy(game = solving.game.help()))
     }
 
     private fun markStarted(id: Int) {
@@ -122,6 +180,7 @@ class Ringer(private val app: App) {
             val elapsed = SystemClock.elapsedRealtime() - s.startedAt
             if (elapsed >= RING_LIMIT_MS) return timeOut(s)
             player?.volume(loudness(elapsed, lastTap?.let { SystemClock.elapsedRealtime() - it }, inCall()))
+            if (!s.helpReady && elapsed >= HELP_AFTER_MS) session = s.copy(helpReady = true)
             if (++ticks % 20 == 0) app.scheduler.resumeRingIn(WATCHDOG_MS)
             main.postDelayed(this, TICK_MS)
         }
