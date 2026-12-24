@@ -1,0 +1,6 @@
+<resources>
+    <color name="icon_background">#930F18</color>
+    <!-- Same as Paper and Night in ui/Theme.kt: what shows for a moment before the first frame. -->
+    <color name="paper">#F7F1E6</color>
+    <color name="night">#17120F</color>
+</resources>
