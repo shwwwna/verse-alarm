@@ -1,3 +1,9 @@
 <resources>
-    <style name="Theme.VerseAlarm" parent="android:Theme.Material.Light.NoActionBar" />
+    <style name="Theme.VerseAlarm" parent="android:Theme.Material.Light.NoActionBar">
+        <item name="android:windowBackground">@color/paper</item>
+    </style>
+    <!-- Always dark, so waking up never starts with a white flash. -->
+    <style name="Theme.VerseAlarm.Ring" parent="android:Theme.Material.NoActionBar">
+        <item name="android:windowBackground">@color/night</item>
+    </style>
 </resources>

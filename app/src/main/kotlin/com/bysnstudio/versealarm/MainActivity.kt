@@ -1,46 +1,181 @@
 package com.bysnstudio.versealarm
 
+import android.Manifest
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.media.RingtoneManager
+import android.net.Uri
+import android.os.Build
 import android.os.Bundle
+import android.widget.Toast
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
-import androidx.compose.foundation.isSystemInDarkTheme
-import androidx.compose.foundation.layout.Arrangement
+import androidx.activity.result.contract.ActivityResultContracts.RequestPermission
+import androidx.activity.result.contract.ActivityResultContracts.StartActivityForResult
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
-import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.NavigationBar
+import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.darkColorScheme
-import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
-import androidx.compose.ui.Alignment
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.unit.dp
+import androidx.core.content.IntentCompat
+import androidx.core.content.edit
+import androidx.lifecycle.lifecycleScope
+import com.bysnstudio.versealarm.alarm.Alarm
+import com.bysnstudio.versealarm.alarm.RingActivity
+import com.bysnstudio.versealarm.data.Check
+import com.bysnstudio.versealarm.data.PhoneCheck
+import com.bysnstudio.versealarm.data.Sounds
+import com.bysnstudio.versealarm.ui.AlarmListActions
+import com.bysnstudio.versealarm.ui.AlarmListScreen
+import com.bysnstudio.versealarm.ui.AppIcon
+import com.bysnstudio.versealarm.ui.EditActions
+import com.bysnstudio.versealarm.ui.EditAlarmScreen
+import com.bysnstudio.versealarm.ui.SetupActions
+import com.bysnstudio.versealarm.ui.SetupScreen
+import com.bysnstudio.versealarm.ui.VerseAlarmTheme
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.time.LocalTime
+import java.time.ZonedDateTime
+
+private enum class Tab(val label: String, val icon: Int) {
+    ALARMS("Alarms", R.drawable.ic_alarm),
+    PHONE("Phone check", R.drawable.ic_phone),
+}
+
+private const val NOTHING = -1
+private const val NEW = 0
 
 class MainActivity : ComponentActivity() {
+    private var checks by mutableStateOf(emptyMap<Check, Boolean>())
+    private var onSound: ((String, String) -> Unit)? = null
+
+    private val askNotifications = registerForActivityResult(RequestPermission()) { checks = PhoneCheck.run(this) }
+    private val soundPicker = registerForActivityResult(StartActivityForResult()) { result ->
+        val uri = result.data?.let {
+            IntentCompat.getParcelableExtra(it, RingtoneManager.EXTRA_RINGTONE_PICKED_URI, Uri::class.java)
+        } ?: return@registerForActivityResult
+        lifecycleScope.launch {
+            val copy = withContext(Dispatchers.IO) { Sounds.import(applicationContext, uri) }
+            if (copy != null) onSound?.invoke(copy.first, copy.second)
+            else Toast.makeText(this@MainActivity, "Can't read that sound. Pick another one.", Toast.LENGTH_LONG).show()
+        }
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
-        setContent { Placeholder() }
+        setContent { VerseAlarmTheme { Surface(Modifier.fillMaxSize()) { Main() } } }
     }
-}
 
-/** Proves the build works. Replace with the first real screen. */
-@Composable
-fun Placeholder() {
-    MaterialTheme(if (isSystemInDarkTheme()) darkColorScheme() else lightColorScheme()) {
-        Surface(Modifier.fillMaxSize()) {
-            Column(
-                Modifier.safeDrawingPadding().padding(24.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterVertically),
-            ) {
-                Text(stringResource(R.string.app_name), style = MaterialTheme.typography.headlineMedium)
-                Text(stringResource(R.string.placeholder), style = MaterialTheme.typography.bodyLarge)
+    override fun onResume() {
+        super.onResume()
+        checks = PhoneCheck.run(this)
+        // Also brings alarms back after a force stop.
+        app.scheduler.scheduleAll()
+        if (app.ringer.active) startActivity(RingActivity.intent(this))
+    }
+
+    @Composable
+    private fun Main() {
+        var tab by rememberSaveable { mutableStateOf(Tab.ALARMS) }
+        var editing by rememberSaveable { mutableStateOf(NOTHING) }
+        var now by remember { mutableStateOf(ZonedDateTime.now()) }
+        LaunchedEffect(Unit) { while (true) { delay(1_000); now = ZonedDateTime.now() } }
+
+        Column(Modifier.fillMaxSize().safeDrawingPadding()) {
+            Box(Modifier.weight(1f)) {
+                when {
+                    editing != NOTHING -> {
+                        BackHandler { editing = NOTHING }
+                        key(editing) { Editor(editing, now) { editing = NOTHING } }
+                    }
+                    tab == Tab.ALARMS -> AlarmListScreen(
+                        app.alarms.alarms, now, checks.count { !it.value },
+                        AlarmListActions(
+                            add = { editing = NEW },
+                            edit = { editing = it.id },
+                            switch = { alarm, on ->
+                                app.scheduler.put(if (on) alarm.turnedOn(ZonedDateTime.now()) else alarm.turnedOff())
+                                if (on) askForNotifications()
+                            },
+                            finishNow = { app.ringer.launch(it.id) },
+                            openSetup = { tab = Tab.PHONE },
+                        ),
+                    )
+                    else -> {
+                        BackHandler { tab = Tab.ALARMS }
+                        SetupScreen(
+                            checks, PhoneCheck.needsAutostart,
+                            SetupActions(
+                                fix = { if (it != Check.NOTIFICATIONS || !askForNotifications()) PhoneCheck.openFix(this@MainActivity, it) },
+                                openAppInfo = { PhoneCheck.openAppInfo(this@MainActivity) },
+                                test = { app.scheduler.test() },
+                            ),
+                        )
+                    }
+                }
+            }
+            if (editing == NOTHING) NavigationBar {
+                for (t in Tab.entries) NavigationBarItem(
+                    tab == t, { tab = t }, icon = { AppIcon(t.icon, null) }, label = { Text(t.label) },
+                )
             }
         }
+    }
+
+    @Composable
+    private fun Editor(id: Int, now: ZonedDateTime, close: () -> Unit) {
+        val existing = remember { app.alarms.find(id) }
+        val start = remember { existing ?: Alarm(app.alarms.newId(), LocalTime.of(6, 0)) }
+        EditAlarmScreen(
+            start, isNew = existing == null, now,
+            EditActions(
+                save = {
+                    app.scheduler.put(it.turnedOn(ZonedDateTime.now()))
+                    Sounds.deleteUnused(this, app.alarms.alarms.mapNotNull { a -> a.soundFile }.toSet())
+                    close()
+                    askForNotifications()
+                },
+                delete = existing?.let { { app.scheduler.remove(it.id); close() } },
+                back = close,
+                pickSound = { onPicked ->
+                    onSound = onPicked
+                    val picker = Intent(RingtoneManager.ACTION_RINGTONE_PICKER)
+                        .putExtra(RingtoneManager.EXTRA_RINGTONE_TYPE, RingtoneManager.TYPE_ALARM)
+                        .putExtra(RingtoneManager.EXTRA_RINGTONE_SHOW_SILENT, false)
+                        .putExtra(RingtoneManager.EXTRA_RINGTONE_SHOW_DEFAULT, false)
+                    runCatching { soundPicker.launch(picker) }
+                        .onFailure { Toast.makeText(this, "This phone has no sound picker.", Toast.LENGTH_LONG).show() }
+                },
+            ),
+        )
+    }
+
+    /** Shows Android's own question, once. After that Android ignores it, so false means: open the settings instead. */
+    private fun askForNotifications(): Boolean {
+        val permission = Manifest.permission.POST_NOTIFICATIONS
+        if (Build.VERSION.SDK_INT < 33 || checkSelfPermission(permission) == PackageManager.PERMISSION_GRANTED) return false
+        val prefs = getPreferences(MODE_PRIVATE)
+        if (prefs.getBoolean("asked", false) && !shouldShowRequestPermissionRationale(permission)) return false
+        prefs.edit { putBoolean("asked", true) }
+        askNotifications.launch(permission)
+        return true
     }
 }

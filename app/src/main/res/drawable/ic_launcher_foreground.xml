@@ -1,0 +1,8 @@
+<!-- An open book whose pages carry the two bells of an alarm clock. Everything sits inside the 66dp safe zone. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="108dp" android:height="108dp" android:viewportWidth="108" android:viewportHeight="108">
+    <path android:fillColor="#F7F1E6" android:pathData="M54,46C47,41 38,39 28,40V71C38,70 47,72 54,77C61,72 70,70 80,71V40C70,39 61,41 54,46z" />
+    <path android:strokeColor="#930F18" android:strokeWidth="2.5" android:pathData="M54,46V77" />
+    <path android:strokeColor="#930F18" android:strokeWidth="3" android:strokeLineCap="round" android:pathData="M34,49C39,49 43,50 47,52 M34,57C36,57 38,57.2 40,57.6 M61,52C65,50 69,49 74,49 M61,60C65,58 69,57 74,57" />
+    <path android:strokeColor="#F29A91" android:strokeWidth="4" android:strokeLineCap="round" android:pathData="M34,64H47" />
+    <path android:strokeColor="#F7F1E6" android:strokeWidth="4" android:strokeLineCap="round" android:pathData="M41,33L35,28 M67,33L73,28 M54,31V25" />
+</vector>
