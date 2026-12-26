@@ -5,6 +5,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.time.DayOfWeek
 import java.time.DayOfWeek.FRIDAY
 import java.time.DayOfWeek.MONDAY
 import java.time.DayOfWeek.SUNDAY
@@ -150,6 +151,52 @@ class AlarmTest {
         val off = six.copy(snoozeUntil = 5, snoozes = 1, pendingAt = 9).turnedOff()
         assertFalse(off.on)
         assertNull(off.dueAt)
+    }
+
+    @Test fun skippingLeavesOutOneRingOnly() {
+        val now = at("${thursday}T22:00")
+        val daily = six.copy(days = DayOfWeek.entries.toSet()).skippingNext(now)
+        assertEquals(setOf(LocalDate.parse("2026-12-25")), daily.skips)
+        assertEquals(at("2026-12-26T06:00"), nextRing(daily, now))
+        assertEquals(at("2026-12-27T06:00"), nextRing(daily, at("2026-12-26T06:00")))
+        assertEquals(at("2026-12-25T06:00"), nextRing(daily.copy(skips = emptySet()), now))
+        // A second time adds a day and keeps the first.
+        assertEquals(at("2026-12-27T06:00"), nextRing(daily.skippingNext(now), now))
+
+        val weekly = six.copy(days = setOf(THURSDAY))
+        assertEquals(at("2027-01-07T06:00"), nextRing(weekly.skippingNext(now), now))
+        assertEquals(at("2027-01-21T06:00"), nextRing(weekly.skippingNext(now).skippingNext(now).skippingNext(now), now))
+        assertTrue("A one-time alarm has a switch for this", six.turnedOn(now).skippingNext(now).skips.isEmpty())
+    }
+
+    @Test fun aSkippedRingIsNeverCalledMissed() {
+        val now = at("${thursday}T22:00")
+        val planned = plan(six.copy(days = setOf(FRIDAY, MONDAY)).skippingNext(now), now)
+        assertEquals(at("2026-12-28T06:00").ms, planned.ringAt)
+        for (later in listOf("2026-12-25T06:00", "2026-12-25T06:05", "2026-12-25T09:00")) {
+            val p = plan(planned.alarm, at(later))
+            assertNull(later, p.missedAt)
+            assertEquals(later, at("2026-12-28T06:00").ms, p.ringAt)
+        }
+        assertTrue("Past days are forgotten", plan(planned.alarm, at("2026-12-26T00:00")).alarm.skips.isEmpty())
+    }
+
+    @Test fun aSkipIsShownUntilItsTimePasses() {
+        val now = at("${thursday}T22:00")
+        val a = six.copy(days = setOf(FRIDAY)).skippingNext(now)
+        assertEquals(a.skips.toList(), a.skipping(at("2026-12-25T05:59")))
+        assertTrue(a.skipping(at("2026-12-25T06:00")).isEmpty())
+        assertTrue(a.turnedOff().skips.isEmpty())
+    }
+
+    @Test fun editingKeepsASkipOnlyIfTheTimeAndDaysStay() {
+        val now = at("${thursday}T22:00")
+        val old = six.copy(days = setOf(FRIDAY, MONDAY)).skippingNext(now)
+        assertEquals(1, old.skips.size)
+        assertEquals(old.skips, old.copy(label = "Work").savedOver(old, now).skips)
+        assertTrue(old.copy(time = LocalTime.of(7, 0)).savedOver(old, now).skips.isEmpty())
+        assertTrue(old.copy(days = setOf(FRIDAY)).savedOver(old, now).skips.isEmpty())
+        assertTrue(six.savedOver(null, now).skips.isEmpty())
     }
 
     @Test fun untilReadsNaturally() {

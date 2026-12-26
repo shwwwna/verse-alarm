@@ -6,6 +6,7 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.time.LocalDate
+import java.time.temporal.ChronoUnit
 import kotlin.random.Random
 
 class PuzzleTest {
@@ -129,13 +130,67 @@ class PuzzleTest {
     @Test fun theNextVerseFollowsTheChosenOne() {
         val refs = listOf("a", "b", "c", "d")
         val done = Progress(learned = true, lastDay = day)
-        assertEquals("a", currentVerse(refs, emptyMap(), null))
-        assertEquals("c", currentVerse(refs, emptyMap(), "c"))
-        assertEquals("d", currentVerse(refs, mapOf("c" to done), "c"))
-        assertEquals("a", currentVerse(refs, mapOf("c" to done, "d" to done), "c"))
-        assertEquals("a", currentVerse(refs, emptyMap(), "gone"))
-        // All learned: the one not seen for longest.
+        assertEquals("a", learningVerse(refs, emptyMap(), null))
+        assertEquals("c", learningVerse(refs, emptyMap(), "c"))
+        assertEquals("d", learningVerse(refs, mapOf("c" to done), "c"))
+        assertEquals("a", learningVerse(refs, mapOf("c" to done, "d" to done), "c"))
+        assertEquals("a", learningVerse(refs, emptyMap(), "gone"))
+        assertNull(learningVerse(refs, refs.associateWith { done }, "c"))
+        // All learned: the one due first, even before its day.
         val all = refs.associateWith { done } + ("b" to done.copy(lastDay = day.minusDays(3)))
-        assertEquals("b", currentVerse(refs, all, "c"))
+        assertEquals("b", verseFor(day, refs, all, "c"))
+    }
+
+    private val learned = Progress(level = 4, mornings = 8, lastDay = day, learned = true)
+
+    @Test fun reviewsComeBackAtLongerAndLongerGaps() {
+        var p = learned
+        val gaps = (1..7).map { p = p.after(0, false, p.due!!); p.gap }
+        assertEquals(listOf(18, 45, 113, 283, 365, 365, 365), gaps)
+        assertEquals(7, p.reviews)
+        assertEquals(15, p.mornings)
+        assertTrue(p.learned)
+        assertEquals(4, p.level)
+    }
+
+    @Test fun aRoughReviewComesBackSooner() {
+        val old = learned.copy(gap = 45)
+        assertEquals(54, old.after(1, false, old.due!!).gap)
+        assertEquals(FORGOTTEN_GAP, old.after(3, false, old.due!!).gap)
+        val p = old.after(0, true, old.due!!)
+        assertEquals(FORGOTTEN_GAP, p.gap)
+        assertTrue("Forgetting doesn't take it off the learned list", p.learned)
+        assertEquals("An early review doesn't stretch the gap", 45, old.after(0, false, day.plusDays(3)).gap)
+    }
+
+    @Test fun aDueReviewGoesFirstButNeverTwoMorningsInARow() {
+        val refs = listOf("a", "b", "c")
+        val progress = mapOf("a" to learned.copy(lastDay = day.minusDays(7)), "b" to learned.copy(lastDay = day.minusDays(9)))
+        assertEquals("c", verseFor(day.minusDays(3), refs, progress, null))
+        assertEquals("The one that has waited longest", "b", verseFor(day, refs, progress, null))
+        val after = progress + ("b" to progress["b"]!!.after(0, false, day))
+        assertEquals("c", verseFor(day.plusDays(1), refs, after, null))
+        val then = after + ("c" to Progress().after(0, false, day.plusDays(1)))
+        assertEquals("a", verseFor(day.plusDays(2), refs, then, null))
+    }
+
+    @Test fun aYearOfMorningsLearnsNewVersesAndKeepsOldOnes() {
+        val refs = (1..100).map { "v$it" }
+        val random = Random(1)
+        var progress = emptyMap<String, Progress>()
+        var lastWasReview = false
+        var longestWait = 0L
+        for (n in 0L until 365L) {
+            val today = day.plusDays(n)
+            val ref = verseFor(today, refs, progress, null)
+            val before = progress[ref] ?: Progress()
+            if (before.learned) longestWait = maxOf(longestWait, ChronoUnit.DAYS.between(before.due, today))
+            assertFalse("Two reviews in a row", before.learned && lastWasReview)
+            lastWasReview = before.learned
+            // One morning in ten goes wrong.
+            progress = progress + (ref to before.after(if (random.nextInt(10) == 0) 3 else 0, false, today))
+        }
+        assertTrue("${progress.values.count { it.learned }} learned", progress.values.count { it.learned } >= 15)
+        assertTrue("A review waited $longestWait days", longestWait <= 14)
     }
 }

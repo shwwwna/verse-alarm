@@ -50,7 +50,7 @@ fun RingScreen(session: RingSession, time: LocalTime, actions: RingActions) = Su
                     Text(timeText(time), style = MaterialTheme.typography.displaySmall)
                     Text(session.alarm.label, Modifier.weight(1f), style = MaterialTheme.typography.titleSmall, textAlign = TextAlign.End)
                 }
-                PuzzleView(stage.ref, stage.game, session.helpReady, actions.tap, actions.help, Modifier.weight(1f))
+                PuzzleView(if (stage.review) "${stage.ref} · Review" else stage.ref, stage.game, session.helpReady, actions.tap, actions.help, Modifier.weight(1f))
                 WaysOut(session, actions)
             }
             is Stage.Finished -> {
@@ -88,7 +88,8 @@ fun FullVerse(ref: String, text: String, modifier: Modifier = Modifier) =
 
 /** What happens with this verse from here. */
 fun nextStep(p: Progress): String = when {
-    p.learned -> "Learned. The next verse starts tomorrow."
+    p.learned && p.reviews == 0 -> "Learned. The next verse starts tomorrow. This one comes back in about ${p.gap} days."
+    p.learned -> "Comes back in about ${p.gap} days."
     p.clean > 0 -> "Level ${p.level} of 4. One more morning without a mistake moves you up."
     else -> "Level ${p.level} of 4. Two mornings without a mistake move you up."
 }

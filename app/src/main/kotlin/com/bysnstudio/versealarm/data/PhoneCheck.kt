@@ -11,6 +11,9 @@ import android.os.PowerManager
 import android.provider.Settings
 import com.bysnstudio.versealarm.alarm.Notices
 
+/** Phones that stop background apps unless told not to, beyond what Android itself can report. */
+enum class Maker { SAMSUNG, OTHER }
+
 enum class Check { NOTIFICATIONS, FULL_SCREEN, EXACT, BATTERY, SILENCED }
 
 /** Settings on this phone that can stop an alarm from ringing, or from being seen. */
@@ -32,9 +35,12 @@ object PhoneCheck {
         if (notices.currentInterruptionFilter == NotificationManager.INTERRUPTION_FILTER_NONE) put(Check.SILENCED, false)
     }
 
-    /** Phones that stop background apps unless told not to, beyond what Android itself can report. */
-    val needsAutostart = Build.MANUFACTURER.lowercase() in
-        setOf("xiaomi", "redmi", "poco", "oppo", "realme", "oneplus", "vivo", "iqoo", "samsung", "huawei", "honor", "tecno", "infinix", "itel")
+    /** Null if the maker leaves background apps alone. */
+    val strictMaker: Maker? = when (Build.MANUFACTURER.lowercase()) {
+        "samsung" -> Maker.SAMSUNG
+        "xiaomi", "redmi", "poco", "oppo", "realme", "oneplus", "vivo", "iqoo", "huawei", "honor", "tecno", "infinix", "itel" -> Maker.OTHER
+        else -> null
+    }
 
     fun openFix(context: Context, check: Check) {
         val pkg = Uri.parse("package:${context.packageName}")
@@ -53,7 +59,15 @@ object PhoneCheck {
         }
     }
 
-    fun openAppInfo(context: Context) = context.startActivity(
+    /** On Samsung, the list of apps that are never put to sleep. https://developer.samsung.com/mobile/app-management.html */
+    fun openMakerSettings(context: Context) {
+        val neverSleeping = Intent("com.samsung.android.sm.ACTION_OPEN_CHECKABLE_LISTACTIVITY")
+            .setPackage("com.samsung.android.lool").putExtra("activity_type", 2)
+        // Samsung can move or close that page in any update.
+        if (strictMaker != Maker.SAMSUNG || runCatching { context.startActivity(neverSleeping) }.isFailure) openAppInfo(context)
+    }
+
+    private fun openAppInfo(context: Context) = context.startActivity(
         Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:${context.packageName}")),
     )
 }

@@ -27,7 +27,10 @@ class Scheduler(private val context: Context, private val store: AlarmStore) {
         store.replaceAll(plans.map { it.alarm })
         for (p in plans) {
             if (p.ringAt == null) cancel(p.alarm.id) else request(p.ringAt, fire(p.alarm.id))
-            if (p.missedAt != null) Notices.missed(context, p.alarm, p.missedAt, poweredOff = true)
+            if (p.missedAt != null) {
+                Notices.missed(context, p.alarm, p.missedAt, poweredOff = true)
+                context.app.ringLog.add(p.missedAt, null)
+            }
         }
     }
 

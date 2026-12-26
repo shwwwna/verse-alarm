@@ -1,6 +1,8 @@
 package com.bysnstudio.versealarm.data
 
 import com.bysnstudio.versealarm.App
+import com.bysnstudio.versealarm.puzzle.FIRST_GAP
+import com.bysnstudio.versealarm.puzzle.Progress
 import com.bysnstudio.versealarm.puzzle.TOP_LEVEL
 import com.bysnstudio.versealarm.puzzle.makePuzzle
 import com.bysnstudio.versealarm.puzzle.tokenize
@@ -38,7 +40,7 @@ class VersesTest {
     @Test fun progressSurvivesARestart() {
         val day = LocalDate.of(2026, 12, 24)
         val store = app.progress
-        val first = store.current(app.verses)
+        val first = store.learning(app.verses)!!
         store.finished(first.ref, 0, false, day)
         store.finished(first.ref, 0, false, day.plusDays(1))
         store.use(Translation.WEB)
@@ -47,11 +49,43 @@ class VersesTest {
         assertEquals(store.progress, again.progress)
         assertEquals(Translation.WEB, again.translation)
         again.choose(app.verses[5].ref)
-        assertEquals(app.verses[5], ProgressStore(app).current(app.verses))
+        assertEquals(app.verses[5], ProgressStore(app).learning(app.verses))
+    }
+
+    @Test fun onlyTheFirstVerseOfADayCounts() {
+        val day = LocalDate.of(2026, 12, 24)
+        val (a, b) = app.verses.map { it.ref }
+        app.progress.finished(a, 0, false, day)
+        // A second alarm the same morning, asking another verse.
+        assertEquals(Progress(), app.progress.finished(b, 0, false, day))
+        assertEquals(setOf(a), app.progress.progress.keys)
+        assertEquals(1, app.progress.finished(b, 0, false, day.plusDays(1)).clean)
+    }
+
+    @Test fun learnedVersesComeBackAfterARestartToo() {
+        val day = LocalDate.of(2026, 12, 24)
+        val ref = app.verses.first().ref
+        repeat(8) { app.progress.finished(ref, 0, false, day.plusDays(it.toLong())) }
+        val learnedOn = day.plusDays(7)
+        app.progress.finished(ref, 1, false, learnedOn.plusDays(FIRST_GAP.toLong()))
+        val again = ProgressStore(app)
+        assertEquals(app.progress.progress, again.progress)
+        assertEquals(8, again.of(ref).gap)
+        assertEquals(app.verses[1], again.learning(app.verses))
+        assertEquals(app.verses[1], again.forDay(learnedOn.plusDays(8), app.verses))
+    }
+
+    @Test fun progressSavedBeforeReviewsExistedStillWorks() {
+        app.earlyStorage().getSharedPreferences("progress", 0).edit().putString(
+            "verses", """{"${app.verses[0].ref}":{"level":4,"clean":0,"mornings":8,"lastDay":"2026-12-01","learned":true}}""",
+        ).commit()
+        val store = ProgressStore(app)
+        assertEquals(LocalDate.of(2026, 12, 8), store.of(app.verses[0].ref).due)
+        assertEquals(app.verses[0], store.forDay(LocalDate.of(2026, 12, 8), app.verses))
     }
 
     @Test fun brokenProgressStartsOver() {
         app.earlyStorage().getSharedPreferences("progress", 0).edit().putString("verses", "{oops").commit()
-        assertEquals(app.verses.first(), ProgressStore(app).current(app.verses))
+        assertEquals(app.verses.first(), ProgressStore(app).learning(app.verses))
     }
 }

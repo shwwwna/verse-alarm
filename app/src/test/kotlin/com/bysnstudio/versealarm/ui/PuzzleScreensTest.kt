@@ -41,6 +41,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
+import java.time.LocalDate
 import java.time.LocalTime
 import kotlin.random.Random
 
@@ -150,19 +151,35 @@ class PuzzleScreensTest {
     }
 
     @Test fun verseList() {
-        val progress = mapOf(verses[2].ref to Progress(level = 2, clean = 1), verses[0].ref to Progress(4, learned = true))
+        val progress = mapOf(verses[2].ref to Progress(level = 2, clean = 1), verses[0].ref to Progress(4, learned = true, lastDay = LocalDate.now().minusDays(9)))
         var opened: Verse? = null
-        rule.show { VersesScreen(verses, verses[2], progress, Translation.KJV, {}, { opened = it }) }
+        rule.show { VersesScreen(verses, verses[2], verses[0], progress, Translation.KJV, {}, { opened = it }) }
         rule.shot("verses")
+        rule.onNodeWithText("Next alarm, a review").assertIsDisplayed()
         rule.onNodeWithText("Search", substring = true).performTextInput("my father are one")
         rule.onNodeWithText("John 10:30").performClick()
         assertEquals("John 10:30", opened?.ref)
     }
 
     @Test fun verse() {
-        rule.show { VerseScreen(verses[5], Translation.WEB, Progress(), false, {}, {}, {}) }
+        rule.show { VerseScreen(verses[5], Translation.WEB, Progress(), false, verses[0], {}, {}, {}) }
         rule.shot("verse")
         rule.onNodeWithText("Learn this one now").assertIsDisplayed()
+    }
+
+    @Test fun learnedVerse() {
+        val p = Progress(4, mornings = 11, learned = true, lastDay = LocalDate.now(), gap = 45, reviews = 2)
+        rule.show { VerseScreen(verses[5], Translation.KJV, p, false, verses[0], {}, {}, {}) }
+        rule.shot("verse-learned")
+        rule.onNodeWithText("Learned in 9 mornings. Back on ", substring = true).assertIsDisplayed()
+        rule.onNodeWithText("Learn it again").assertIsDisplayed()
+    }
+
+    @Test fun review() {
+        val stage = Stage.Solving(verses[1].ref, verses[1].kjv, game(verses[1], 4), review = true)
+        rule.show(dark = true) { RingScreen(RingSession(alarm, 0, stage, true), time, RingActions()) }
+        rule.shot("puzzle-review")
+        rule.onNodeWithText("${verses[1].ref} · Review").assertIsDisplayed()
     }
 
     @Test fun practice() {

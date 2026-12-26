@@ -58,7 +58,10 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.time.Instant
+import java.time.LocalDate
 import java.time.LocalTime
+import java.time.ZoneId
 import java.time.ZonedDateTime
 
 private enum class Tab(val label: String, val icon: Int) {
@@ -125,6 +128,7 @@ class MainActivity : ComponentActivity() {
                                 if (on) askForNotifications()
                             },
                             finishNow = { app.ringer.launch(it.id) },
+                            skip = { alarm, on -> app.scheduler.put(if (on) alarm.skippingNext(ZonedDateTime.now()) else alarm.copy(skips = emptySet())) },
                             openSetup = { tab = Tab.PHONE },
                         ),
                     )
@@ -132,10 +136,10 @@ class MainActivity : ComponentActivity() {
                     else -> {
                         BackHandler { tab = Tab.ALARMS }
                         SetupScreen(
-                            checks, PhoneCheck.needsAutostart,
+                            checks, PhoneCheck.strictMaker, app.ringLog.entries,
                             SetupActions(
                                 fix = { if (it != Check.NOTIFICATIONS || !askForNotifications()) PhoneCheck.openFix(this@MainActivity, it) },
-                                openAppInfo = { PhoneCheck.openAppInfo(this@MainActivity) },
+                                openMakerSettings = { PhoneCheck.openMakerSettings(this@MainActivity) },
                                 test = { app.scheduler.test() },
                             ),
                         )
@@ -161,17 +165,21 @@ class MainActivity : ComponentActivity() {
         if (verses.isEmpty()) return
 
         val store = app.progress
-        val current = store.current(verses)
+        val learning = store.learning(verses)
+        // A review can be due on the day of the next alarm but not yet today.
+        val nextDay = app.alarms.alarms.filter { it.verse }.mapNotNull { it.dueAt }.minOrNull()
+            ?.let { Instant.ofEpochMilli(it).atZone(ZoneId.systemDefault()).toLocalDate() } ?: LocalDate.now().plusDays(1)
+        val next = store.forDay(nextDay, verses)
         val verse = verses.find { it.ref == open }
         val list = rememberSaveableStateHolder()
         when {
             // Keeps the search and scroll position while a verse is open.
             verse == null -> list.SaveableStateProvider("list") {
-                VersesScreen(verses, current, store.progress, store.translation, store::use) { open = it.ref }
+                VersesScreen(verses, learning, next, store.progress, store.translation, store::use) { open = it.ref }
             }
             practising -> PracticeScreen(verse, store.translation, store.of(verse.ref).level, verses) { practising = false }
             else -> VerseScreen(
-                verse, store.translation, store.of(verse.ref), isCurrent = verse == current,
+                verse, store.translation, store.of(verse.ref), isLearning = verse == learning, next,
                 onLearn = { store.choose(verse.ref) }, onPractice = { practising = true }, onBack = { open = null },
             )
         }
@@ -185,7 +193,7 @@ class MainActivity : ComponentActivity() {
             start, isNew = existing == null, now,
             EditActions(
                 save = {
-                    app.scheduler.put(it.turnedOn(ZonedDateTime.now()))
+                    app.scheduler.put(it.savedOver(existing, ZonedDateTime.now()))
                     Sounds.deleteUnused(this, app.alarms.alarms.mapNotNull { a -> a.soundFile }.toSet())
                     close()
                     askForNotifications()

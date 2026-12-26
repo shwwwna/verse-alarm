@@ -122,7 +122,7 @@ fun EditAlarmScreen(alarm: Alarm, isNew: Boolean, now: ZonedDateTime, actions: E
             )
         }
         Column(Modifier.padding(16.dp), Arrangement.spacedBy(8.dp), Alignment.CenterHorizontally) {
-            nextRing(edited.copy(enabled = true, date = null), now)?.let {
+            nextRing(edited.savedOver(alarm, now), now)?.let {
                 Quiet("Rings in ${untilText(it.toInstant().toEpochMilli() - now.toInstant().toEpochMilli())}")
             }
             BigButton("Save", Modifier.fillMaxWidth()) { actions.save(edited) }

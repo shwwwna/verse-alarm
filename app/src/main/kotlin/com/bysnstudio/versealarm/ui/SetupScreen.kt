@@ -23,9 +23,15 @@ import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.bysnstudio.versealarm.R
+import com.bysnstudio.versealarm.alarm.untilText
 import com.bysnstudio.versealarm.data.Check
+import com.bysnstudio.versealarm.data.Maker
+import com.bysnstudio.versealarm.data.RingEntry
+import java.time.Instant
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
 
-class SetupActions(val fix: (Check) -> Unit = {}, val openAppInfo: () -> Unit = {}, val test: () -> Unit = {})
+class SetupActions(val fix: (Check) -> Unit = {}, val openMakerSettings: () -> Unit = {}, val test: () -> Unit = {})
 
 private val Check.title get() = when (this) {
     Check.NOTIFICATIONS -> "Notifications"
@@ -44,7 +50,7 @@ private val Check.problem get() = when (this) {
 }
 
 @Composable
-fun SetupScreen(checks: Map<Check, Boolean>, autostart: Boolean, actions: SetupActions) {
+fun SetupScreen(checks: Map<Check, Boolean>, maker: Maker?, rings: List<RingEntry>, actions: SetupActions) {
     var testing by remember { mutableStateOf(false) }
     Column(Modifier.fillMaxSize()) {
         TitleBar("Phone check")
@@ -53,12 +59,21 @@ fun SetupScreen(checks: Map<Check, Boolean>, autostart: Boolean, actions: SetupA
             Arrangement.spacedBy(12.dp),
         ) {
             for ((check, ok) in checks) Step(check.title, if (ok) "On" else check.problem, ok, "Fix") { actions.fix(check) }
-            if (autostart) Step(
-                "Autostart",
-                "Phones from this maker close apps in the background, and the app can't check for it. In the app's settings, " +
-                    "allow Autostart or Background activity if you see it. On Samsung, also take the app off the list of sleeping apps.",
-                null, "Open app settings", actions.openAppInfo,
-            )
+            when (maker) {
+                Maker.SAMSUNG -> Step(
+                    "Never sleeping apps",
+                    "Samsung puts apps to sleep, and their alarms with them. The app can't check for it. On the next screen, tap + and " +
+                        "add Verse Alarm. If another screen opens, look in Settings, Battery, Background usage limits.",
+                    null, "Open the list", actions.openMakerSettings,
+                )
+                Maker.OTHER -> Step(
+                    "Autostart",
+                    "Phones from this maker close apps in the background, and the app can't check for it. In the app's settings, " +
+                        "allow Autostart, Background activity and Show on lock screen if you see them.",
+                    null, "Open app settings", actions.openMakerSettings,
+                )
+                null -> {}
+            }
 
             SectionTitle("Try it", Modifier.padding(top = 12.dp))
             Text(
@@ -68,6 +83,11 @@ fun SetupScreen(checks: Map<Check, Boolean>, autostart: Boolean, actions: SetupA
             BigButton(if (testing) "Test set. Lock the phone now" else "Ring a test alarm", Modifier.fillMaxWidth()
                 .semantics { liveRegion = LiveRegionMode.Polite }) { testing = true; actions.test() }
 
+            if (rings.isNotEmpty()) {
+                SectionTitle("Your last alarms", Modifier.padding(top = 12.dp))
+                for (ring in rings) RingLine(ring)
+            }
+
             SectionTitle("Good to know", Modifier.padding(top = 12.dp))
             for (line in listOf(
                 "The phone has to be on. Alarms can't switch it on.",
@@ -76,6 +96,29 @@ fun SetupScreen(checks: Map<Check, Boolean>, autostart: Boolean, actions: SetupA
             )) Text(line, style = MaterialTheme.typography.bodyLarge)
         }
     }
+}
+
+@Composable
+private fun RingLine(ring: RingEntry) {
+    val due = Instant.ofEpochMilli(ring.dueAt).atZone(ZoneId.systemDefault())
+    Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
+        Text(
+            "${due.format(DateTimeFormatter.ofPattern("EEE d MMM"))}, ${timeText(due.toLocalTime())}",
+            Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge,
+        )
+        Text(
+            lateText(ring.lateMs), style = MaterialTheme.typography.titleSmall,
+            color = if (ring.lateMs != null && ring.lateMs < ON_TIME_MS) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.tertiary,
+        )
+    }
+}
+
+private const val ON_TIME_MS = 10_000L
+
+fun lateText(ms: Long?): String = when {
+    ms == null -> "Didn't ring"
+    ms < ON_TIME_MS -> "On time"
+    else -> "${untilText(ms).replaceFirstChar { it.uppercase() }} late"
 }
 
 /** [ok] is null when the app has no way to know. */
