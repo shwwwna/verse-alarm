@@ -18,7 +18,7 @@ Sister project: [Verses](https://github.com/shwwwna/verses), the owner's web app
 | Translations | KJV and WEB. Both are public domain and already in the Verses repo | Claude, not yet reviewed |
 | No ESV | Verses fetches ESV from an API with a key and a 500-verse storage cap. An alarm has to work offline | Claude, not yet reviewed |
 | Application ID | `com.bysnstudio.versealarm`. It can't change after the first release without users reinstalling | Claude, not yet reviewed |
-| Puzzle | Tap words from a word bank, no typing | Claude, not yet reviewed |
+| Puzzle | Tap words from a word bank, no typing | Owner, 2026-12-26, after trying it |
 | Building past milestone 1 before the sleep test | The owner asked to "go as far as you can". Milestone 1 is its own commit, and any alarm can use a plain Stop button | Claude's reading, 2026-12-24 |
 | Look | Colours and typeface from Verses | Claude, not yet reviewed |
 | Order of blanks | Filled in reading order, one highlighted at a time | Claude, not yet reviewed |
@@ -159,6 +159,6 @@ scripts/setup-android-sdk.sh          # Linux or a cloud session, once
 ## Waiting on the owner
 0. The sleep test: 7 mornings alongside your normal alarm.
 1. The Samsung model and Android version, if something misbehaves.
-2. Is the word bank right, or would you rather type first letters, as in Verses?
+2. On the Samsung: does a test alarm open the verse over the lock screen, and does "Open the list" open Never sleeping apps? Asked 2026-12-26, not tried yet.
 3. Default translation: KJV, as in Verses?
 4. The permanent signing key (README, Publishing a release). Test builds install as a separate app, so they never clash with the released one. Each cloud session signs them with a new debug key though, so a test build from another session says "App not installed" until the old Verse Alarm Test is removed, along with its alarms and progress.
