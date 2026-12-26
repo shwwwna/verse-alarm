@@ -35,6 +35,8 @@ scripts/setup-android-sdk.sh          # Linux, once: installs the Android SDK
 ./gradlew :app:lintDebug
 ```
 
+The debug APK installs as a separate app, **Verse Alarm Test**, next to a released Verse Alarm. Use one of them at a time, or both will ring.
+
 On a Mac or Windows, open the folder in Android Studio instead. It installs the SDK for you.
 
 Two files in the app are generated. Run these again only to change them:

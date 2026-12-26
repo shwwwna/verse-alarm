@@ -2,7 +2,7 @@
 
 Last updated 2026-12-26.
 
-**Start here:** milestones 1 to 3 are built, and most of 4. The owner has a **Samsung** and has tried the test alarm on it, but no real morning yet. The next step is the owner's sleep test (see milestone 1), not more features. If alarms get missed on their phone and that can't be fixed, stop the project.
+**Start here:** milestones 1 to 3 are built, and most of 4. The owner has a **Samsung** and has the test build installed ("Verse Alarm Test", 2026-12-26), but no real morning yet. The next step is the owner's sleep test (see milestone 1), not more features. If alarms get missed on their phone and that can't be fixed, stop the project.
 
 ## What it is
 An Android alarm clock that stops ringing when you fill in the missing words of a Bible verse. The verse gets harder as you learn it.
@@ -161,4 +161,4 @@ scripts/setup-android-sdk.sh          # Linux or a cloud session, once
 1. The Samsung model and Android version, if something misbehaves.
 2. Is the word bank right, or would you rather type first letters, as in Verses?
 3. Default translation: KJV, as in Verses?
-4. The permanent signing key (README, Publishing a release). Until it exists, every test APK comes from a different debug key, so Android makes you uninstall the old one first.
+4. The permanent signing key (README, Publishing a release). Test builds install as a separate app, so they never clash with the released one. Each cloud session signs them with a new debug key though, so a test build from another session says "App not installed" until the old Verse Alarm Test is removed, along with its alarms and progress.

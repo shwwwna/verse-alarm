@@ -31,6 +31,8 @@ android {
         }
     }
     buildTypes {
+        // Its own app, "Verse Alarm Test". Signed with another key, it could never install over the released one.
+        debug { applicationIdSuffix = ".test"; versionNameSuffix = "-test" }
         release { signingConfig = signingConfigs.findByName("release") ?: signingConfigs.getByName("debug") }
     }
     compileOptions {
