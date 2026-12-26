@@ -2,12 +2,13 @@
 
 An Android alarm clock that stops when you fill in the missing words of a Bible verse. The verse gets harder as you learn it.
 
-> **Status:** built and tested on a computer, **not yet on a phone**. Keep your usual alarm on as well until it has rung for you 7 mornings in a row.
+> **Status:** the test alarm has been tried on a phone, but **no real morning yet**. Keep your usual alarm on as well until **Phone check** shows 7 mornings in a row on time.
 
 ## What it does
 
-- **Alarms:** once or by weekday, with a snooze of 5 minutes, at most twice. The sound starts quiet and climbs for 30 seconds.
+- **Alarms:** once or by weekday, with a snooze of 5 minutes, at most twice. The sound starts quiet and climbs for 30 seconds. **Skip it** leaves out the next ring, for a day off.
 - **The verse:** tap the missing words in order. 3, 5, 7, then 9 blanks. Two mornings without a mistake move you up a level. Two at the top level and the verse is learned.
+- **Reviews:** a learned verse comes back after a week, then at longer and longer gaps, up to a year. Never two mornings in a row, so new verses keep coming.
 - **Ways out:** help after 5 wrong taps or 2 minutes, and holding for 10 seconds always stops it. You can also give any alarm a plain Stop button.
 - **508 passages**, in KJV and WEB, from the [Verses](https://github.com/shwwwna/verses) song list.
 - **Private:** no account, and no internet permission.
@@ -16,7 +17,10 @@ An Android alarm clock that stops when you fill in the missing words of a Bible 
 
 1. Install the APK and open **Phone check**. Fix everything it lists.
 2. Tap **Ring a test alarm** and lock the phone.
-3. On Xiaomi, Samsung, Oppo, Vivo and similar phones, also allow **Autostart** in the app's settings.
+3. On Samsung, add the app to **Never sleeping apps**. On Xiaomi, Oppo, Vivo and similar phones, allow **Autostart**. Phone check opens the right page.
+4. After each morning, look at **Your last alarms** in Phone check. It says if the alarm rang on time.
+
+If a Samsung phone refuses to install the APK, turn off **Auto Blocker** in Settings, Security and privacy. Turn it back on afterwards.
 
 It can't ring if the phone is off, or after **Force stop** in Android's settings until you open the app again.
 

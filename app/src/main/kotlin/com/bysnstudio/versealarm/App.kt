@@ -7,6 +7,7 @@ import com.bysnstudio.versealarm.alarm.Ringer
 import com.bysnstudio.versealarm.alarm.Scheduler
 import com.bysnstudio.versealarm.data.AlarmStore
 import com.bysnstudio.versealarm.data.ProgressStore
+import com.bysnstudio.versealarm.data.RingLog
 import com.bysnstudio.versealarm.data.loadVerses
 
 /** May start before the first unlock after a reboot, so nothing here can touch normal app storage. */
@@ -14,6 +15,7 @@ class App : Application() {
     val alarms by lazy { AlarmStore(this) }
     val scheduler by lazy { Scheduler(this, alarms) }
     val progress by lazy { ProgressStore(this) }
+    val ringLog by lazy { RingLog(this) }
     /** Slow the first time, so not on the main thread. */
     val verses by lazy { loadVerses(this) }
     val ringer by lazy { Ringer(this) }

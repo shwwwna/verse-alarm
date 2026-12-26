@@ -1,8 +1,8 @@
 # Handoff: Verse Alarm
 
-Last updated 2026-12-24.
+Last updated 2026-12-26.
 
-**Start here:** milestones 1 to 3 are built, and most of 4. **Nothing has run on a phone.** The next step is the owner's sleep test (see milestone 1), not more features. If alarms get missed on their phone and that can't be fixed, stop the project.
+**Start here:** milestones 1 to 3 are built, and most of 4. The owner has a **Samsung** and has tried the test alarm on it, but no real morning yet. The next step is the owner's sleep test (see milestone 1), not more features. If alarms get missed on their phone and that can't be fixed, stop the project.
 
 ## What it is
 An Android alarm clock that stops ringing when you fill in the missing words of a Bible verse. The verse gets harder as you learn it.
@@ -22,7 +22,10 @@ Sister project: [Verses](https://github.com/shwwwna/verses), the owner's web app
 | Building past milestone 1 before the sleep test | The owner asked to "go as far as you can". Milestone 1 is its own commit, and any alarm can use a plain Stop button | Claude's reading, 2026-12-24 |
 | Look | Colours and typeface from Verses | Claude, not yet reviewed |
 | Order of blanks | Filled in reading order, one highlighted at a time | Claude, not yet reviewed |
-| Two alarms in a morning | Only the first finished verse of a day changes the level | Claude, not yet reviewed |
+| Two alarms in a morning | Only the first finished verse of a day counts, whichever verse it is | Claude, not yet reviewed |
+| Skip the next ring, and review learned verses | Built after the owner picked them from a list | Owner, 2026-12-26 |
+| Review gaps | 7 days, then 2.5 times longer after a clean review, 1.2 times after 1 or 2 mistakes, back to 2 days after 3 mistakes or help. At most a year, never two mornings in a row | Claude, not yet reviewed |
+| Not now | Backup to a file, and adding your own verses. Offered on 2026-12-26 and not picked | Owner |
 | Volume keys while ringing | Turn it down for 20 seconds, like a tap. They can't mute it | Claude, not yet reviewed |
 
 ## How it should work
@@ -40,6 +43,7 @@ Sister project: [Verses](https://github.com/shwwwna/verses), the owner's web app
 - A wrong tap shakes the tile. Nothing resets.
 - Up a level after 2 mornings without a mistake. Down a level after 3 or more mistakes, or after using help.
 - A verse is learned after 2 clean mornings at level 4. Then the next verse in the list starts.
+- Learned verses come back for review at level 4. See `verseFor` in `puzzle/Progress.kt`.
 
 ### Ways out (required, not optional)
 The alarm must be annoying to skip, never impossible.
@@ -82,7 +86,7 @@ Checked against Google's documentation on 2026-12-24.
 
 ### Traps
 - **Ringtones before unlock.** The user's chosen ringtone may be unreadable until the first unlock. Bundle one sound in `res/raw` as a fallback, and record its license in the README.
-- **Battery savers.** Xiaomi, Oppo, Vivo and Samsung can stop background apps. Setup needs a step for unrestricted battery and Autostart. Giantless's README has tested wording.
+- **Battery savers.** Xiaomi, Oppo, Vivo and Samsung can stop background apps. Setup needs a step for unrestricted battery and Autostart. Giantless's README has tested wording. On Samsung, Phone check opens the "Never sleeping apps" list with a link from [Samsung's documentation](https://developer.samsung.com/mobile/app-management.html), and falls back to the app's settings.
 - **Force stop.** Assume no alarm rings after the user force-stops the app until it's opened again. Say so in the app's help.
 - **Daylight saving.** The Philippines doesn't have it, but travelers do. Test a skipped hour and a repeated hour.
 
@@ -91,7 +95,7 @@ Clone `https://github.com/shwwwna/verses` (public).
 - `data/bible/{kjv,web}/<book>.json`: `{ name, chapters: [[verse, ...], ...] }`. WEB poetry has `\n` inside verses. The Psalms file is named and titled "Psalms", while references say "Psalm".
 - `data/songs.json`: 320 songs, 317 with a single passage. In KJV, 89 are 30 words or fewer and 196 are 45 or fewer. **Start the default list with those 89.** Split longer passages by verse.
 - `js/memory.js`: `tokenize()` keeps "LORD'S" and "burnt-offering" whole, and `fold()` ignores case and accents. Port both to Kotlin, and port their tests from `tests/memory.test.mjs`.
-- `schedule()` in the same file is the spaced review logic. Leave it for version 2.
+- `schedule()` in the same file is the spaced review logic. Reviews here use its growth rates, without the per-verse ease.
 
 Write a small script that builds `app/src/main/assets/verses.json` from those files. Don't ship the whole Bible in version 1.
 
@@ -110,6 +114,7 @@ How a ring survives trouble:
 - **Phone off or restarting at the time:** rings late if under 15 minutes, otherwise a "missed alarm" notification.
 - **Phone's alarm volume:** set to the alarm's level while ringing, then put back.
 - **Chosen sounds:** copied into the app when picked, so they play before the first unlock.
+- **Proof:** `data/RingLog.kt` records when each alarm was due and how late it rang, or that it didn't. Phone check shows the last 10. Snoozes and test alarms aren't recorded.
 
 Keep "when does this alarm ring next" and the puzzle rules free of Android code, so they can be tested without a phone.
 
@@ -126,7 +131,8 @@ scripts/setup-android-sdk.sh          # Linux or a cloud session, once
 ```
 
 - **Library versions are pinned on purpose.** The newest Compose needs SDK 37 and Android Gradle Plugin 9.1 or later. Upgrade them together or not at all.
-- **Cloud sessions:** Maven Central sometimes throttles shared addresses, and Gradle reports "Could not find ..." for libraries that exist. Point Gradle at Google's mirror, `https://maven-central.storage-download.googleapis.com/maven2/`, in `~/.gradle/init.d/`. Don't commit that.
+- **Cloud sessions:** Maven Central sometimes throttles shared addresses, and Gradle reports "Could not find ..." for libraries that exist. Point Gradle at Google's mirror, `https://maven-central.storage-download.googleapis.com/maven2/`, in `~/.gradle/init.d/`. Use a `beforeSettings` block, so it's tried before Maven Central. Don't commit that.
+- **Network:** cloud sessions need `dl.google.com` allowed. The owner allowed it in the Default environment on 2026-12-26.
 - **No emulator** in Claude's cloud sessions (no hardware virtualization, checked 2026-12-24). Anything that needs a device has to be tried on the owner's phone. List what wasn't tested, every time.
 
 ## Releasing
@@ -135,9 +141,11 @@ scripts/setup-android-sdk.sh          # Linux or a cloud session, once
 - **Sideloading rules are changing.** Google's developer verification started on 2026-09-30 in Brazil, Indonesia, Singapore and Thailand, and Google says it will expand to all apps on certified Android devices worldwide in 2027. A free limited account covers up to 50 devices without a government ID. Check the current state before sharing a download link. [Details](https://developer.android.com/developer-verification)
 
 ## Status
-- 2026-12-24: milestones 1 to 3 built. From milestone 4: icon, phone check screen, empty and error states, release workflow. 75 tests pass, on Robolectric, which imitates Android.
+- 2026-12-24: milestones 1 to 3 built. From milestone 4: icon, phone check screen, empty and error states, release workflow. Tests run on Robolectric, which imitates Android.
+- 2026-12-26: skipping rings, reviews, the ring log and the Samsung step added. 91 tests pass.
 
 **Not tested, needs a phone:**
+- Whether "Open the list" in Phone check opens Samsung's Never sleeping apps page.
 - Ringing with the screen off, in Do Not Disturb, after a reboot before unlocking, after an app update, and after an hour lying still.
 - How it sounds and vibrates, and the drop to vibration only during a call.
 - The puzzle opening over the lock screen, and the pop-up when the phone is in use.
@@ -150,6 +158,7 @@ scripts/setup-android-sdk.sh          # Linux or a cloud session, once
 
 ## Waiting on the owner
 0. The sleep test: 7 mornings alongside your normal alarm.
-1. Phone brand and Android version. This decides the battery setup steps.
+1. The Samsung model and Android version, if something misbehaves.
 2. Is the word bank right, or would you rather type first letters, as in Verses?
 3. Default translation: KJV, as in Verses?
+4. The permanent signing key (README, Publishing a release). Until it exists, every test APK comes from a different debug key, so Android makes you uninstall the old one first.

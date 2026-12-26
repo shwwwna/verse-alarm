@@ -5,8 +5,10 @@ import android.util.Log
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import com.bysnstudio.versealarm.puzzle.FIRST_GAP
 import com.bysnstudio.versealarm.puzzle.Progress
-import com.bysnstudio.versealarm.puzzle.currentVerse
+import com.bysnstudio.versealarm.puzzle.learningVerse
+import com.bysnstudio.versealarm.puzzle.verseFor
 import org.json.JSONArray
 import org.json.JSONObject
 import java.time.LocalDate
@@ -37,10 +39,15 @@ class ProgressStore(context: Context) {
         private set
 
     fun of(ref: String) = progress[ref] ?: Progress()
-    fun current(verses: List<Verse>): Verse = currentVerse(verses.map { it.ref }, progress, chosen).let { ref -> verses.first { it.ref == ref } }
+    /** The verse being learned, or null when all of them are. */
+    fun learning(verses: List<Verse>): Verse? = learningVerse(verses.map { it.ref }, progress, chosen)?.let { ref -> verses.first { it.ref == ref } }
+    /** The verse an alarm on [day] asks for, which can be a review of a learned one. */
+    fun forDay(day: LocalDate, verses: List<Verse>): Verse =
+        verseFor(day, verses.map { it.ref }, progress, chosen).let { ref -> verses.first { it.ref == ref } }
 
-    /** Records a finished puzzle and returns the new progress. */
+    /** Records a finished puzzle and returns the new progress. Only the first verse finished on a day counts, whichever it is. */
     fun finished(ref: String, mistakes: Int, helped: Boolean, day: LocalDate): Progress {
+        if (progress.values.any { it.lastDay == day }) return of(ref)
         val next = of(ref).after(mistakes, helped, day)
         save(progress + (ref to next))
         return next
@@ -64,7 +71,7 @@ class ProgressStore(context: Context) {
         for ((ref, p) in new) all.put(
             ref,
             JSONObject().put("level", p.level).put("clean", p.clean).put("mornings", p.mornings)
-                .putOpt("lastDay", p.lastDay?.toString()).put("learned", p.learned),
+                .putOpt("lastDay", p.lastDay?.toString()).put("learned", p.learned).put("gap", p.gap).put("reviews", p.reviews),
         )
         prefs.edit().putString("verses", all.toString()).commit()
     }
@@ -77,6 +84,7 @@ class ProgressStore(context: Context) {
                 ref to Progress(
                     o.getInt("level").coerceIn(1, 4), o.optInt("clean"), o.optInt("mornings"),
                     o.string("lastDay")?.let(LocalDate::parse), o.optBoolean("learned"),
+                    o.optInt("gap", FIRST_GAP), o.optInt("reviews"),
                 )
             }.onFailure { Log.e("ProgressStore", "Skipped $ref", it) }.getOrNull()
         }.toMap()

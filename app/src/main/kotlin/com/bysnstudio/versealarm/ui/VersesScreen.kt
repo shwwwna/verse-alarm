@@ -36,11 +36,13 @@ import com.bysnstudio.versealarm.puzzle.Progress
 import com.bysnstudio.versealarm.puzzle.TOP_LEVEL
 import com.bysnstudio.versealarm.puzzle.fold
 import com.bysnstudio.versealarm.puzzle.makePuzzle
+import java.time.LocalDate
+import java.time.format.DateTimeFormatter
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun VersesScreen(
-    verses: List<Verse>, current: Verse, progress: Map<String, Progress>, translation: Translation,
+    verses: List<Verse>, learning: Verse?, next: Verse, progress: Map<String, Progress>, translation: Translation,
     onTranslation: (Translation) -> Unit, onOpen: (Verse) -> Unit,
 ) {
     var search by rememberSaveable { mutableStateOf("") }
@@ -49,9 +51,9 @@ fun VersesScreen(
         if (q.isEmpty()) verses else verses.filter { q in fold(it.ref) || q in fold(it.text(translation)) }
     }
     val (learned, rest) = found.partition { progress[it.ref]?.learned == true }
-    // Upcoming verses in the order they'll come: from the current one on, then around to the start.
-    val at = verses.indexOf(current)
-    val upcoming = if (search.isBlank()) rest.sortedBy { (verses.indexOf(it) - at).mod(verses.size) }.filter { it != current } else rest
+    // Upcoming verses in the order they'll come: from the one being learned on, then around to the start.
+    val at = verses.indexOf(learning)
+    val upcoming = if (search.isBlank()) rest.sortedBy { (verses.indexOf(it) - at).mod(verses.size) }.filter { it != learning } else rest
 
     Column(Modifier.fillMaxSize()) {
         TitleBar("Verses") {
@@ -70,8 +72,14 @@ fun VersesScreen(
         ) {
             if (search.isBlank()) item {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    SectionTitle("Learning now")
-                    VerseCard(current, translation, progress[current.ref] ?: Progress(), full = true) { onOpen(current) }
+                    if (next != learning) {
+                        SectionTitle("Next alarm, a review")
+                        VerseCard(next, translation, progress[next.ref]) { onOpen(next) }
+                    }
+                    if (learning != null) {
+                        SectionTitle("Learning now")
+                        VerseCard(learning, translation, progress[learning.ref] ?: Progress(), full = true) { onOpen(learning) }
+                    }
                 }
             }
             item {
@@ -102,8 +110,9 @@ private fun VerseCard(verse: Verse, t: Translation, progress: Progress?, full: B
     Column(Modifier.padding(16.dp), Arrangement.spacedBy(4.dp)) {
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
             Text(verse.ref, Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
-            if (progress != null && !progress.learned) Text(
-                "Level ${progress.level} of $TOP_LEVEL", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary,
+            if (progress != null) Text(
+                if (progress.learned) backText(progress, LocalDate.now()) else "Level ${progress.level} of $TOP_LEVEL",
+                style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary,
             )
         }
         Text(
@@ -115,21 +124,32 @@ private fun VerseCard(verse: Verse, t: Translation, progress: Progress?, full: B
     }
 }
 
+/** When a learned verse is reviewed. */
+private fun backText(p: Progress, today: LocalDate): String = p.due.let { due ->
+    if (due == null || due <= today) "Review due" else "Back on ${due.format(DateTimeFormatter.ofPattern("d MMM"))}"
+}
+
+/** [next] is the verse the next alarm asks for. */
 @Composable
-fun VerseScreen(verse: Verse, t: Translation, progress: Progress, isCurrent: Boolean, onLearn: () -> Unit, onPractice: () -> Unit, onBack: () -> Unit) =
+fun VerseScreen(
+    verse: Verse, t: Translation, progress: Progress, isLearning: Boolean, next: Verse,
+    onLearn: () -> Unit, onPractice: () -> Unit, onBack: () -> Unit,
+) =
     Column(Modifier.fillMaxSize()) {
         TitleBar(verse.ref, onBack)
         FullVerse("${verse.ref}, ${t.label}", verse.text(t), Modifier.weight(1f).padding(horizontal = 20.dp))
         Column(Modifier.padding(16.dp), Arrangement.spacedBy(8.dp)) {
             Text(
                 when {
-                    progress.learned -> "Learned in ${progress.mornings} mornings."
-                    isCurrent -> "Your next alarm asks for this one. ${nextStep(progress)}"
+                    progress.learned -> "Learned in ${progress.mornings - progress.reviews} mornings. " +
+                        if (next == verse) "Your next alarm reviews it." else backText(progress, LocalDate.now()) + "."
+                    isLearning && next != verse -> "Your next alarm reviews ${next.ref}. After that it's back to this one."
+                    isLearning -> "Your next alarm asks for this one. ${nextStep(progress)}"
                     else -> "Not started yet.".takeIf { progress.mornings == 0 } ?: nextStep(progress)
                 },
                 style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
-            if (!isCurrent || progress.learned) QuietButton(if (progress.learned) "Learn it again" else "Learn this one now", Modifier.fillMaxWidth(), onLearn)
+            if (!isLearning) QuietButton(if (progress.learned) "Learn it again" else "Learn this one now", Modifier.fillMaxWidth(), onLearn)
             BigButton("Practice", Modifier.fillMaxWidth(), onClick = onPractice)
         }
     }

@@ -47,7 +47,8 @@ sealed interface Stage {
     /** A Stop button and nothing else. */
     data object Plain : Stage
     data object Loading : Stage
-    data class Solving(val ref: String, val text: String, val game: Game) : Stage
+    /** [review] is true for a verse that was already learned. */
+    data class Solving(val ref: String, val text: String, val game: Game, val review: Boolean = false) : Stage
     /** Quiet again, showing the whole verse. [progress] is null for a test alarm. */
     data class Finished(val ref: String, val text: String, val progress: Progress?) : Stage
 }
@@ -136,10 +137,11 @@ class Ringer(private val app: App) {
         main.postDelayed({ show(Stage.Plain) }, PUZZLE_TIMEOUT_MS)
         thread(name = "puzzle") {
             val stage = runCatching {
-                val verse = app.progress.current(app.verses)
+                val verse = app.progress.forDay(LocalDate.now(), app.verses)
+                val progress = app.progress.of(verse.ref)
                 val t = app.progress.translation
                 val others = app.verses.filter { it != verse }.map { it.text(t) }
-                Stage.Solving(verse.ref, verse.text(t), Game(makePuzzle(verse.text(t), app.progress.of(verse.ref).level, others)))
+                Stage.Solving(verse.ref, verse.text(t), Game(makePuzzle(verse.text(t), progress.level, others)), progress.learned)
             }.onFailure { Log.e("Ringer", "No puzzle", it) }.getOrDefault(Stage.Plain)
             main.post { show(stage) }
         }
@@ -171,6 +173,9 @@ class Ringer(private val app: App) {
 
     private fun markStarted(id: Int) {
         val alarm = app.alarms.find(id) ?: return
+        // Still the moment this ring was planned for. A ring that is being picked up again has moved on to the next one.
+        val late = alarm.pendingAt?.takeIf { !alarm.snoozed }?.let { System.currentTimeMillis() - it }
+        if (late != null && late >= 0) app.ringLog.add(alarm.pendingAt, late)
         app.scheduler.put(started(alarm, ZonedDateTime.now()))
     }
 

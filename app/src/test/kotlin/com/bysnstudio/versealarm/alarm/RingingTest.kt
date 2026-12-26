@@ -7,6 +7,8 @@ import android.media.AudioManager
 import android.os.Looper
 import com.bysnstudio.versealarm.App
 import com.bysnstudio.versealarm.data.AlarmStore
+import com.bysnstudio.versealarm.data.RingEntry
+import com.bysnstudio.versealarm.data.RingLog
 import com.bysnstudio.versealarm.data.RingRecord
 import com.bysnstudio.versealarm.data.earlyStorage
 import com.bysnstudio.versealarm.puzzle.fold
@@ -306,6 +308,41 @@ class RingingTest {
         assertFalse(app.ringer.session!!.canSnooze)
         app.ringer.stop()
         assertEquals(emptyList<Alarm>(), app.alarms.alarms)
+    }
+
+    @Test fun recordsWhetherEachAlarmRangOnTime() {
+        val due = System.currentTimeMillis() - 40_000
+        app.alarms.put(addAlarm().copy(pendingAt = due))
+        fire()
+        val rang = app.ringLog.entries.single()
+        assertEquals(due, rang.dueAt)
+        assertTrue("${rang.lateMs}", rang.lateMs!! in 40_000L..60_000L)
+        assertEquals(app.ringLog.entries, RingLog(app).entries)
+
+        // Neither a snooze nor picking up a ring that was cut short is another alarm.
+        app.ringer.snooze()
+        fire()
+        app.ringer.stop()
+        app.alarms.ring = RingRecord(1, System.currentTimeMillis() - MINUTE)
+        fire(AlarmReceiver.RESUME, -1)
+        assertTrue(app.ringer.active)
+        assertEquals(1, app.ringLog.entries.size)
+        app.ringer.stop()
+
+        val slept = System.currentTimeMillis() - 60 * MINUTE
+        app.alarms.put(app.alarms.find(1)!!.copy(pendingAt = slept))
+        app.scheduler.scheduleAll()
+        assertEquals(RingEntry(slept, null), app.ringLog.entries.first())
+    }
+
+    @Test fun skippingMovesTheRequestAndUndoingBringsItBack() {
+        val alarm = addAlarm()
+        app.scheduler.put(alarm.skippingNext(ZonedDateTime.now()))
+        val day = 24 * 60 * MINUTE
+        assertEquals(alarm.pendingAt!! + day, scheduled().single().alarmClockInfo!!.triggerTime)
+        assertEquals(app.alarms.alarms, AlarmStore(app).alarms)
+        app.scheduler.put(app.alarms.find(1)!!.copy(skips = emptySet()))
+        assertEquals(alarm.pendingAt, scheduled().single().alarmClockInfo!!.triggerTime)
     }
 
     @Test fun startsWithoutAChosenSoundThatIsMissing() {

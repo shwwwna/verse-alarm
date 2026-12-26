@@ -1,6 +1,7 @@
 package com.bysnstudio.versealarm.ui
 
 import androidx.activity.ComponentActivity
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -8,9 +9,13 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import com.bysnstudio.versealarm.alarm.Alarm
+import com.bysnstudio.versealarm.alarm.MINUTE
 import com.bysnstudio.versealarm.alarm.RingSession
 import com.bysnstudio.versealarm.alarm.Stage
+import com.bysnstudio.versealarm.alarm.plan
 import com.bysnstudio.versealarm.data.Check
+import com.bysnstudio.versealarm.data.Maker
+import com.bysnstudio.versealarm.data.RingEntry
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -49,6 +54,27 @@ class ScreensTest {
     @Test fun listDark() { rule.show(dark = true) { AlarmListScreen(alarms, now, 0, AlarmListActions()) }; rule.shot("list-dark") }
     @Test fun listEmpty() { rule.show { AlarmListScreen(emptyList(), now, 0, AlarmListActions()) }; rule.shot("list-empty") }
 
+    @Test fun skipTheNextRing() {
+        val shown = mutableStateOf(alarms.filter { !it.snoozed })
+        val calls = mutableListOf<Boolean>()
+        rule.show {
+            AlarmListScreen(shown.value, now, 0, AlarmListActions(skip = { a, on ->
+                calls += on
+                shown.value = shown.value.map { if (it == a) plan(if (on) a.skippingNext(now) else a.copy(skips = emptySet()), now).alarm else it }
+            }))
+        }
+        rule.onNodeWithText("Skip it").performClick()
+        // Friday is skipped, so the next one is Monday.
+        rule.onNodeWithText("Tomorrow skipped").assertIsDisplayed()
+        rule.onNodeWithText("Next one rings in 3 days", substring = true).assertIsDisplayed()
+        rule.onNodeWithText("Skip it").performClick()
+        rule.onNodeWithText("Tomorrow, Mon 28 Dec skipped").assertIsDisplayed()
+        rule.shot("list-skipped")
+        rule.onNodeWithText("Don't skip").performClick()
+        rule.onNodeWithText("Next one rings in 7 h 20 min").assertIsDisplayed()
+        assertEquals(listOf(true, true, false), calls)
+    }
+
     @Test fun edit() {
         var saved: Alarm? = null
         rule.show { EditAlarmScreen(alarms[2], false, now, EditActions(save = { saved = it }, delete = {})) }
@@ -64,11 +90,17 @@ class ScreensTest {
     @Test fun setup() {
         val fixed = mutableListOf<Check>()
         val checks = mapOf(Check.NOTIFICATIONS to true, Check.FULL_SCREEN to false, Check.BATTERY to false)
-        rule.show { SetupScreen(checks, autostart = true, SetupActions(fix = { fixed += it })) }
+        val rings = listOf(RingEntry(soon, 300), RingEntry(soon - 24 * 60 * MINUTE, 130_000), RingEntry(soon - 48 * 60 * MINUTE, null))
+        rule.show { SetupScreen(checks, Maker.SAMSUNG, rings, SetupActions(fix = { fixed += it })) }
         rule.shot("setup")
+        rule.onNodeWithText("Never sleeping apps").assertExists()
+        rule.onNodeWithText("3 min late").assertExists()
+        rule.onNodeWithText("Didn't ring").assertExists()
         rule.onNodeWithText("Ring a test alarm").performScrollTo().performClick()
         rule.onNodeWithText("Test set. Lock the phone now").assertIsDisplayed()
         rule.shot("setup-bottom")
+        rule.onNodeWithText("Keep your usual alarm", substring = true).performScrollTo()
+        rule.shot("setup-log")
     }
 
     @Test fun plainRing() {

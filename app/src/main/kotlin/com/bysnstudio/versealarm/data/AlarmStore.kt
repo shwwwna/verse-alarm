@@ -81,6 +81,7 @@ private fun json(a: Alarm) = JSONObject().apply {
     putOpt("pendingAt", a.pendingAt)
     putOpt("snoozeUntil", a.snoozeUntil)
     put("snoozes", a.snoozes)
+    put("skips", JSONArray(a.skips.sorted().map { it.toString() }))
 }
 
 private fun alarmOf(o: JSONObject) = Alarm(
@@ -98,6 +99,7 @@ private fun alarmOf(o: JSONObject) = Alarm(
     pendingAt = o.long("pendingAt"),
     snoozeUntil = o.long("snoozeUntil"),
     snoozes = o.optInt("snoozes"),
+    skips = o.optJSONArray("skips")?.let { d -> (0 until d.length()).map { LocalDate.parse(d.getString(it)) }.toSet() }.orEmpty(),
 )
 
 private fun json(r: RingRecord) = JSONObject().apply {

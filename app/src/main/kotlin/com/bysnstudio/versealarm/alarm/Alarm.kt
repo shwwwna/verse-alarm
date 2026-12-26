@@ -37,6 +37,8 @@ data class Alarm(
     val snoozeUntil: Long? = null,
     /** Snoozes used so far. Goes back to 0 at the next regular ring, see [started]. */
     val snoozes: Int = 0,
+    /** Days this repeating alarm stays quiet. */
+    val skips: Set<LocalDate> = emptySet(),
 ) {
     val repeats get() = days.isNotEmpty()
     val snoozed get() = snoozeUntil != null
@@ -45,13 +47,25 @@ data class Alarm(
     val dueAt get() = snoozeUntil ?: pendingAt
 
     /** Off, with any snooze dropped. */
-    fun turnedOff() = copy(enabled = false, date = null, pendingAt = null, snoozeUntil = null, snoozes = 0)
+    fun turnedOff() = copy(enabled = false, date = null, pendingAt = null, snoozeUntil = null, snoozes = 0, skips = emptySet())
 
     /** On, starting fresh from [now]. A one-time alarm gets the next date that has this time ahead of it. */
     fun turnedOn(now: ZonedDateTime): Alarm {
         val fresh = turnedOff().copy(enabled = true)
         return fresh.copy(date = if (repeats) null else nextRing(fresh, now)?.toLocalDate())
     }
+
+    /** Saved over [old] in the editor. Skipped days survive a new name or sound, but not a new time or other weekdays. */
+    fun savedOver(old: Alarm?, now: ZonedDateTime): Alarm =
+        turnedOn(now).copy(skips = old?.skips?.takeIf { old.time == time && old.days == days }.orEmpty())
+
+    /** Leaves out the next regular ring as well. */
+    fun skippingNext(now: ZonedDateTime): Alarm =
+        if (repeats) copy(skips = skips + setOfNotNull(nextRing(this, now)?.toLocalDate())) else this
+
+    /** The skipped days still ahead, in order. */
+    fun skipping(now: ZonedDateTime): List<LocalDate> =
+        if (enabled) skips.filter { ZonedDateTime.of(it, time, now.zone) > now }.sorted() else emptyList()
 }
 
 /**
@@ -64,8 +78,9 @@ fun nextRing(alarm: Alarm, now: ZonedDateTime): ZonedDateTime? {
     if (!alarm.enabled) return null
     if (!alarm.repeats && alarm.date != null) return on(alarm.date).takeIf { it > now }
     val today = now.toLocalDate()
-    return (0L..7L).map { today.plusDays(it) }
-        .filter { !alarm.repeats || it.dayOfWeek in alarm.days }
+    // A weekly alarm needs one more week for each day it skips.
+    return (0L..7L * (alarm.skips.size + 1)).map { today.plusDays(it) }
+        .filter { !alarm.repeats || it.dayOfWeek in alarm.days && it !in alarm.skips }
         .map(::on).firstOrNull { it > now }
 }
 
@@ -87,6 +102,7 @@ fun plan(alarm: Alarm, now: ZonedDateTime): Plan {
         enabled = alarm.enabled && next != null,
         pendingAt = next,
         snoozeUntil = snooze,
+        skips = alarm.skips.filter { it >= now.toLocalDate() }.toSet(),
     )
     val missed = when {
         // Over a day late is more likely a wrong clock being corrected than a missed alarm.
